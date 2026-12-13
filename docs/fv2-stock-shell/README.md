@@ -22,5 +22,14 @@ The board's processor, read from a teardown photo of a REV:C board (Kerry Wong, 
 ## Console replies
 
 `*.txt` are the stock firmware's replies to each command, byte for byte (echo, output, `ch> `), recorded with
-`tools/fv2_capture.py` on a Rev.C unit (LCD 008000) running stock 0.5.0. `timing.csv` has the time for each, `lsusb.txt`
+`tools/fv2_capture.py` on a Rev.C unit (LCD 008000) running stock 0.5.0 (build "Jun 24 2022 - 10:38:28 CST", the same file the emulator ran). `timing.csv` has the time for each, `lsusb.txt`
 the USB descriptors, and `capture.bin` the raw 800 x 480 RGB565 screen.
+
+What matters for PC programs:
+- **`scan` prints nothing in stock 0.5.0**, whatever the mask: it only sweeps (about 1.4 s for 101 points), and
+  the results are then read with `frequencies` and `data 0` / `data 1`. NanoVNA-Saver chooses by `version`:
+  below 0.7.1 it uses `scan` then `frequencies` and `data`; from 0.7.1 it uses `scan ... 0b001` and `scan ... 0b110`
+  and reads the lines they print. DipStick's console answers both ways.
+- `data` lines are two numbers with six decimals (`1.003516 0.015097`); an unknown command answers
+  `Command not recognised.`; `pause` and `resume` answer nothing but the prompt.
+- USB: SYSJOINT, "NanoVnaPro Virtual ComPort", 0483:5740, CDC ACM, 64-byte bulk endpoints, 100 mA.
