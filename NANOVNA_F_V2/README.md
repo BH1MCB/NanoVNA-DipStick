@@ -42,8 +42,46 @@ screen before installing: the Hardware line says `Rev.C` or `Rev.D`. See
 Working: Antenna Check, Multi-band Scan, Tune Mode, Cable Check, Coax Test, the
 charts, the open / short / load calibration wizard, saved results, settings.
 
-Not yet: brightness control (the backlight is full on), USB, PORT 2 (S21),
+Not yet: brightness control (the backlight is full on), PORT 2 (S21),
 turning the screen over.
+
+## USB: PC programs such as NanoVNA-Saver
+
+Plug the unit into a computer while DipStick is running and it shows up as a
+serial port (USB ID `0483:5740`, named "DipStick NanoVNA-F V2"): `COM` something on
+Windows, `/dev/ttyACM0` on Linux, `/dev/cu.usbmodem…` on a Mac. Windows 10 and later
+and Linux need no driver.
+
+**NanoVNA-Saver** finds it as a NanoVNA-F V2 and sweeps over it. Tested on a
+Rev.C unit with NanoVNA-Saver 0.7.3: a 50 ohm load read SWR 1.0, as it does on
+the unit's own screen, and an open read high. Calibrate on the unit first:
+NanoVNA-Saver reads the corrected values.
+
+While a program is using it, the unit shows **PC CONNECTED** with the last
+command and the number of sweeps, and DipStick's own sweeping stops. The keys
+and the touch screen do nothing then: stop the sweep in the program, and the
+screen you were on comes back 3 seconds after its last command, or as soon as
+the cable is pulled.
+
+Things to know:
+
+- Only PORT 1 is measured. On Rev.C the PORT 2 (S21) values read zero.
+- NanoVNA-Saver offers no screenshots: DipStick has no `capture` command.
+- **Rev.C:** the phase of the readings is mirrored on Rev.C units, so in
+  NanoVNA-Saver the Smith chart and the reactance have the wrong sign (issue #116).
+  SWR, return loss and |Z| are right. The same applies on the unit's own screens.
+- On the Rev.C unit tested, unplugging the USB cable restarts the unit. Earlier
+  DipStick versions and a charger with no data lines do the same, so it comes
+  from how the board switches power, not from USB.
+- Rev.D builds include the same USB code, but this version has not been tried on
+  a Rev.D unit yet. Please report how it goes. The F V3 build has no USB.
+
+For your own scripts, the console takes a line ending in Enter and answers
+like the NanoVNA family: `help` lists the commands, `info`, `version`,
+`scan <start Hz> <stop Hz> [points] [mask]` (up to 301 points),
+`frequencies`, `data 0`, `pause` and `resume`.
+
+The USB port and console are slagathor34's (PR #160), brought to Rev.C.
 
 ## Installing, and going back
 
@@ -150,7 +188,12 @@ keeps both.
 | `otm8009a_init.h` | Register set for the LCD panel with screen ID `004000` |
 | `lcd_panels.h` | Register sets for the other LCD panels, by screen ID |
 
-No interrupts and no RTOS: one loop sweeps, reads the keys and draws.
+| `usb.c` | The USB serial port (Rev.C and Rev.D) |
+| `shell.c` | The console PC programs talk to over it |
+
+No RTOS: one loop sweeps, reads the keys, runs the console's commands and
+draws. The only interrupt is USB's, which answers the computer while the loop
+is busy.
 
 ## NanoVNA-F V3 (experimental build)
 
