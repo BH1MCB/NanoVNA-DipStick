@@ -599,8 +599,6 @@ void dt_ui_enter(void);
 //------------------------------------------------------------------------------
 static void sh_out(const char *s, unsigned n) { usb_write(s, n); }
 static int  sh_in(void) { return usb_read(); }
-// The PC sent a command and it is about to run
-static void pc_command_seen(void) {}
 // One point for "scan", corrected with the calibration in use when it covers the frequency
 static int sh_measure(uint32_t hz, int mask, float s11[2], float s21[2]) {
   cf_t g;
@@ -628,6 +626,8 @@ static void sh_busy(void) { usb_poll(); }
 static uint8_t sh_peek(uint32_t addr) { return *(const volatile uint8_t *)addr; }
 #define SH_VERSION_TEXT "DipStick " DT_FV2_VERSION
 #include "shell.c"
+// The PC sent a command and it is about to run: PC CONNECTED takes the screen (dt_ui.c)
+static void pc_command_seen(void) { dt_pc_command(sh_line); }
 #endif
 
 static void drive_sector(uint32_t sector, uint8_t *buf) { spi_flash_read(sector * 512u, buf, 512); }
@@ -737,7 +737,8 @@ int main(void) {
     console_poll();
     if (shell_line_waiting()) pc_command_seen();
     shell_run();                            // a console command runs here and nowhere else
-    bool completed = shell_paused ? false : sweep(true);
+    dt_pc_tick(now_ms(), usb_connected());  // 3 s quiet or the cable pulled: the screen comes back
+    bool completed = (shell_paused || dt_pc_active()) ? false : sweep(true);
 #else
     bool completed = sweep(true);
 #endif

@@ -60,6 +60,11 @@ int main(void) {
   run("");   // (the second "version" of that pair is still to be read)
   expect("an empty line just gives the prompt", !strcmp(run("\r"), "\r\nch> "));
   expect("info names the board the way NanoVNA-Saver looks for it", strstr(run("info\r"), "NanoVNA-F_V2") && strstr(out, "DipStick TEST") && ends_with(out, "\r\nch> "));
+#ifdef SH_KEEP_S11_ONLY
+  expect("Rev.C: info says Port 2 is not measured", strstr(run("info\r"), "Port 2 (S21): not measured\r\n") != NULL);
+#else
+  expect("Rev.D: info says Port 2 is experimental", strstr(run("info\r"), "Port 2 (S21): experimental\r\n") != NULL);
+#endif
   expect("help lists the commands", strstr(run("help\r"), "scan") && strstr(out, "frequencies") && strstr(out, "data"));
   expect("an unknown command is said back with a question mark", !strcmp(run("bogus 1 2\r"), "bogus 1 2\r\nbogus 1 2?\r\nch> "));
   expect("a command is a whole word", strstr(run("versions\r"), "versions?") && strstr(run("dat\r"), "dat?"));
