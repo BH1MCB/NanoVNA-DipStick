@@ -142,7 +142,10 @@ static uint8_t  ctl_buf[PKT];
 static uint8_t  line_coding[7] = {0x00, 0xC2, 0x01, 0x00, 0, 0, 8};   /* 115200 8N1: kept and given back, nothing more */
 
 #define RXQ 256u
+#ifndef TXQ                          /* Rev.C builds with 1024 (Makefile): its RAM is 64 KB */
 #define TXQ 2048u
+#endif
+_Static_assert((TXQ & (TXQ - 1u)) == 0 && TXQ >= 256u, "TXQ is a power of two");
 static uint8_t  rxq[RXQ], txq[TXQ];
 static volatile uint16_t rx_w, rx_r, tx_w, tx_r;
 static volatile uint8_t rx_held;     /* a packet is waiting in the endpoint: no room for it yet */

@@ -23,6 +23,9 @@
 #include "hw.h"
 #include "rf.h"
 #include "dt_gfx.h"
+#ifdef DT_FV2_USB
+#include "usb.h"
+#endif
 
 //------------------------------------------------------------------------------
 // The NanoVNA-D names DipStick is written against
@@ -220,10 +223,21 @@ static void dt_results_write(const void *buf) {
 // Time
 //------------------------------------------------------------------------------
 static systime_t chVTGetSystemTimeX(void) { return now_ms(); }
+// The USB console (usb.c, shell.c; slagathor34's Rev.D work, on Rev.C too): served from every wait
+// and between the points of a sweep, because nothing here runs from an interrupt but the port's own.
+// Elsewhere it is nothing.
+#ifdef DT_FV2_USB
+static void shell_poll(void);
+static int shell_line_waiting(void);
+static void console_poll(void) { usb_poll(); shell_poll(); }
+#else
+static void console_poll(void) {}
+static int shell_line_waiting(void) { return 0; }
+#endif
 static void chThdSleepMilliseconds(int ms) {
   uint32_t t = now_ms();
   // the turn count is a backstop (about twice as long), so a stopped timer could never hang the unit
-  for (uint32_t turns = (uint32_t)ms * 500u + 500u; turns && now_ms() - t < (uint32_t)ms; turns--) spin(200);
+  for (uint32_t turns = (uint32_t)ms * 500u + 500u; turns && now_ms() - t < (uint32_t)ms; turns--) { spin(200); console_poll(); }
 }
 
 //------------------------------------------------------------------------------
@@ -309,9 +323,10 @@ static bool sweep(bool break_on_operation) {
       apply_error_term(d, c);
     }
     measured[0][i][0] = d[0]; measured[0][i][1] = d[1];
+    console_poll();                         // between two readings, never during one
     if (break_on_operation) {
       input_poll();
-      if (operation_requested) return false;
+      if (operation_requested || shell_line_waiting()) return false;   // a console command waits no longer than a key
     }
   }
   return true;
@@ -482,7 +497,7 @@ static int touch_sample(void) {
   touch_py = TC_Y0 + (b - config.touch[3]) * (TC_Y1 - TC_Y0) / config.touch[4];
   return 1;
 }
-static bool dt_console_waiting(void) { return false; }   // this port has no console
+static bool dt_console_waiting(void) { return shell_line_waiting() != 0; }   // a command typed on the USB console
 static int touch_check(void) {
   int now = touch_sample();
   if (now && !touch_down) {                 // two readings that agree, so a glitch is not a tap
@@ -577,6 +592,44 @@ void dt_ui_enter(void);
 #include "../vna_modules/dt_ui.c"
 #include "callsign.c"
 
+#ifdef DT_FV2_USB
+//------------------------------------------------------------------------------
+// The USB console: what shell.c asks of its includer (slagathor34's Rev.D work; this port
+// measures S11 only, so S21 is zeros and the S21 gain and raw probe are not there)
+//------------------------------------------------------------------------------
+static void sh_out(const char *s, unsigned n) { usb_write(s, n); }
+static int  sh_in(void) { return usb_read(); }
+// The PC sent a command and it is about to run
+static void pc_command_seen(void) {}
+// One point for "scan", corrected with the calibration in use when it covers the frequency
+static int sh_measure(uint32_t hz, int mask, float s11[2], float s21[2]) {
+  cf_t g;
+  int ok = 1;
+  rf_set_freq(hz);
+  if (mask & 2) {
+    ok = rf_measure_s11(&g, sweep_nsamp);
+    s11[0] = g.re; s11[1] = g.im;
+    if ((cal_status & CALSTAT_APPLY) && hz >= cal_frequency0 && hz <= cal_frequency1) {
+      float c[3][2];
+      cal_interpolate(hz, c);
+      apply_error_term(s11, c);
+    }
+  }
+  if (mask & 4) { s21[0] = 0; s21[1] = 0; }
+  return ok;
+}
+static int  sh_ui_points(void) { return sweep_points; }
+static uint32_t sh_ui_freq(int i) { return getFrequency(i); }
+static void sh_ui_data(int ch, int i, float v[2]) { v[0] = measured[ch][i][0]; v[1] = measured[ch][i][1]; }
+static int  sh_vbat_mv(void) { return bat_pin_mv() * 2; }   // PC0 sees half the battery
+static void sh_gain(int g) { (void)g; }
+static int sh_raw(uint32_t hz, int db10[3], int lo[3], int hi[3]) { (void)hz; (void)db10; (void)lo; (void)hi; return 0; }
+static void sh_busy(void) { usb_poll(); }
+static uint8_t sh_peek(uint32_t addr) { return *(const volatile uint8_t *)addr; }
+#define SH_VERSION_TEXT "DipStick " DT_FV2_VERSION
+#include "shell.c"
+#endif
+
 static void drive_sector(uint32_t sector, uint8_t *buf) { spi_flash_read(sector * 512u, buf, 512); }
 
 //------------------------------------------------------------------------------
@@ -586,6 +639,10 @@ static void drive_sector(uint32_t sector, uint8_t *buf) { spi_flash_read(sector 
 #define NVIC_ICPR(n) REG(0xE000E280 + 4 * (n))
 
 static void stop(const char *a, const char *b) {
+#ifdef DT_FV2_USB
+  __asm volatile ("cpsid i");   /* nothing interrupts the last screen, and its wait no longer serves the USB port: */
+  usb_halt();                   /* whatever stopped the firmware may have been there */
+#endif
   fill(0, 0, LCD_W, LCD_H, C_BG);
   text(LCD_W / 2, 320, &dt_font_big, C_BAD, C_BG, 1, a);
   text(LCD_W / 2, 370, &dt_font_body, C_TEXT, C_BG, 1, b);
@@ -662,9 +719,20 @@ int main(void) {
   callsign_read(drive_sector, (uint8_t *)spi_buffer);
 #endif
   dt_ui_start();
+#ifdef DT_FV2_USB
+  usb_start();                              // the console (only when running from the crystal)
+  __asm volatile ("cpsie i");               // interrupts in: the USB port's is the only one enabled (usb.c)
+#endif
   redraw_request = REDRAW_ALL;
   for (;;) {
+#ifdef DT_FV2_USB
+    console_poll();
+    if (shell_line_waiting()) pc_command_seen();
+    shell_run();                            // a console command runs here and nowhere else
+    bool completed = shell_paused ? false : sweep(true);
+#else
     bool completed = sweep(true);
+#endif
     input_poll();
     dt_ui_input();
     operation_requested = OP_NONE;
