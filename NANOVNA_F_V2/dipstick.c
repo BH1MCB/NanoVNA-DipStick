@@ -232,12 +232,9 @@ static void chThdSleepMilliseconds(int ms) {
 #ifdef DT_F1                                // original NanoVNA-F: codec frames at 48 kHz, whole milliseconds
 #define NSAMP_SWEEP 96u                     // 2 ms a reading
 #define NSAMP_CAL   384u                    // 8 ms a reading while calibrating
-#elif defined(DT_FV2_REVC)                  // half the sample rate
-#define NSAMP_SWEEP 450u                    // 0.6 ms a reading
-#define NSAMP_CAL   1500u                   // 2 ms a reading while calibrating
-#else
-#define NSAMP_SWEEP 900u
-#define NSAMP_CAL   3000u
+#else                                       // the F V2 receiver: see RF_ADC_HZ in rf.h
+#define NSAMP_SWEEP RF_NSAMP_SWEEP          // 0.6 ms a reading
+#define NSAMP_CAL   RF_NSAMP_CAL            // 2 ms a reading while calibrating
 #endif
 static uint32_t sweep_nsamp = NSAMP_SWEEP;
 static void input_poll(void);
