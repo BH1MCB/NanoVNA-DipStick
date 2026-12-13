@@ -70,9 +70,6 @@ Things to know:
 - **Rev.C:** the phase of the readings is mirrored on Rev.C units, so in
   NanoVNA-Saver the Smith chart and the reactance have the wrong sign (issue #116).
   SWR, return loss and |Z| are right. The same applies on the unit's own screens.
-- On the Rev.C unit tested, unplugging the USB cable restarts the unit. Earlier
-  DipStick versions and a charger with no data lines do the same, so it comes
-  from how the board switches power, not from USB.
 - Rev.D builds include the same USB code, but this version has not been tried on
   a Rev.D unit yet. Please report how it goes. The F V3 build has no USB.
 
