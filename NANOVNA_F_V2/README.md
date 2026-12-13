@@ -67,9 +67,6 @@ Things to know:
 
 - Only PORT 1 is measured. On Rev.C the PORT 2 (S21) values read zero.
 - NanoVNA-Saver offers no screenshots: DipStick has no `capture` command.
-- **Rev.C:** the phase of the readings is mirrored on Rev.C units, so in
-  NanoVNA-Saver the Smith chart and the reactance have the wrong sign (issue #116).
-  SWR, return loss and |Z| are right. The same applies on the unit's own screens.
 - Rev.D builds include the same USB code, but this version has not been tried on
   a Rev.D unit yet. Please report how it goes. The F V3 build has no USB.
 
@@ -184,7 +181,6 @@ keeps both.
 | `dt_fonts_x15.c` | The DipStick fonts at one and a half times size (`tools/dtfont.py NANOVNA_F_V2 1.5`) |
 | `otm8009a_init.h` | Register set for the LCD panel with screen ID `004000` |
 | `lcd_panels.h` | Register sets for the other LCD panels, by screen ID |
-
 | `usb.c` | The USB serial port (Rev.C and Rev.D) |
 | `shell.c` | The console PC programs talk to over it |
 

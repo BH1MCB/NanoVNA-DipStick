@@ -655,14 +655,10 @@ static void stop(const char *a, const char *b) {
 #ifdef DT_FV2_REVC
 // The processor hit a fault (startup.c comes here on a fresh stack): show where, to be photographed
 __attribute__((noreturn)) void fault_show(const uint32_t *frame) {
-  char b[48] = "at ", *p = b + 3;
-  uint32_t ipsr;
-  __asm volatile ("mrs %0, ipsr" : "=r"(ipsr));       // which exception came here (3 = hard fault, 15 = SysTick, 16 + n = interrupt n)
+  char b[32] = "at ", *p = b + 3;
   if ((uint32_t)frame >= 0x20000000u && (uint32_t)frame <= 0x2000FFE0u) p = fmt_hex(p, frame[6], 8);
   memcpy(p, "  cause ", 8);
-  p = fmt_hex(p + 8, REG(0xE000ED28), 8);
-  memcpy(p, "  exc ", 6);
-  fmt_hex(p + 6, ipsr & 0x1FF, 3);
+  fmt_hex(p + 8, REG(0xE000ED28), 8);
   stop("DipStick crashed", b);
   for (;;) {}
 }
@@ -671,9 +667,11 @@ __attribute__((noreturn)) void fault_show(const uint32_t *frame) {
 int main(void) {
   __asm volatile ("cpsid i");
   for (int n = 0; n < 3; n++) { NVIC_ICER(n) = 0xFFFFFFFF; NVIC_ICPR(n) = 0xFFFFFFFF; }
+#ifdef DT_FV2_USB
   // Nothing left pending from the bootloader (SysTick, PendSV): interrupts come on for the USB port,
   // and one of these would be taken first (slagathor34's Rev.D start; seen on a Rev.C unit)
   SCB_ICSR = (1u << 25) | (1u << 27);
+#endif
   SYST_CSR = 0;
   SCB_VTOR = 0x08010000;
   int xtal = hw_clock_init();

@@ -24,8 +24,3 @@ at 72 MHz; 33cm still used the old V0.17 calibration in slot 4.
 | 33cm  | 1.09 @ 916.56   | 1.08 @ 925.92 (old 84 MHz cal, slot 4) |
 | 23cm  | 1.00 @ 1279.60  | 1.00 @ 1243.60 |
 | Open port | HIGH on all 16 bands | HIGH on all 16 bands |
-
-Cable Check is left out: on Rev.C it reads 0 ft in V0.17 (upstream issue #116, mirrored phase; fix due in V0.18).
-
-Unplugging USB restarts this unit (reset flags PIN and POR: a power-on reset as it changes from USB to battery power).
-V0.17 does the same, so it is the board, not the USB console.

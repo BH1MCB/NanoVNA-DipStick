@@ -146,9 +146,11 @@ typedef struct {
   uint8_t cal_band_n;
   // about
   const char *version;
-  // PC connected
+#if defined(DT_FV2) && !defined(DT_FV3) && !defined(DT_F1)
+  // PC connected (the F V2's USB console)
   const char *pc_cmd;          // the last command from the computer
   uint16_t pc_sweeps;          // sweeps it has asked for
+#endif
 } dt_model_t;
 
 // Build the display list for the model's screen (call dt_gfx_render after)
