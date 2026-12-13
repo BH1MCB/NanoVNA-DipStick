@@ -277,8 +277,8 @@ static bool dt_cx_vf_ok(void);
 #if defined(DT_FV2) && !defined(DT_FV3) && !defined(DT_F1)   // the boards with the USB console
 #define DT_PC_MODE
 // PC CONNECTED (the F V2's USB console): a command from the computer takes the screen, and DipStick's own
-// sweeping stops (dipstick.c). Keys and touch do nothing meanwhile: the computer ends it. 3 s with no
-// command, or the cable pulled, gives the screen back as it was.
+// sweeping stops (dipstick.c). Keys and touch do nothing meanwhile: the computer ends it. 3 s after its
+// last command finished, or once the USB link is down (a bus reset), the screen comes back as it was.
 #define DT_PC_QUIET_MS 3000u
 static void dt_render(void);
 static struct { bool active; uint8_t view, sel; systime_t last; uint16_t sweeps; char cmd[25]; } dt_pc;
@@ -314,9 +314,14 @@ static void dt_pc_leave(void) {
   if (U.view == V_PC) { U.view = dt_pc.view; U.sel = dt_pc.sel; }
   U.dirty = true;
 }
-void dt_pc_tick(uint32_t now_ms, int usb_up) {
-  if (dt_pc.active && (!usb_up || now_ms - dt_pc.last >= DT_PC_QUIET_MS)) dt_pc_leave();
+// A command has finished (a long scan can take seconds): the quiet counts from here
+void dt_pc_done(uint32_t now_ms) { if (dt_pc.active) dt_pc.last = now_ms; }
+// true on the call that ends PC mode: the console's session ends with it (dipstick.c undoes pause)
+bool dt_pc_tick(uint32_t now_ms, int usb_up) {
+  bool ended = dt_pc.active && (!usb_up || now_ms - dt_pc.last >= DT_PC_QUIET_MS);
+  if (ended) dt_pc_leave();
   if (U.dirty && U.active) dt_render();
+  return ended;
 }
 #endif
 

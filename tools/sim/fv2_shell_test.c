@@ -130,6 +130,10 @@ int main(void) {
     run(junk);
     expect("200 characters on one line: one answer ending in ?, then the prompt", lines(out) == 2 && strstr(out, "?\r\nch> ") && ends_with(out, "?\r\nch> "));
     expect("and the next command works as usual", !strcmp(run("version\r"), "version\r\n0.17.3\r\nch> ")); }
+  { run("pause\r"); run("scan 1000000 2000000 11 3\r");
+    shell_session_end();
+    expect("the end of a PC session undoes pause, so the screen sweeps again", shell_paused == 0);
+    expect("and data is the screen's sweep again", strstr(run("frequencies\r"), "14000000") != NULL); }
   expect("pause and resume", (run("pause\r"), shell_paused == 1) && (run("resume\r"), shell_paused == 0));
   expect("vbat in millivolts", !strcmp(run("vbat\r"), "vbat\r\n4123 mV\r\nch> "));
   expect("gain shows and sets the through gain", !strcmp(run("gain\r"), "gain\r\ngain 0\r\nch> ") && !strcmp(run("gain 3\r"), "gain 3\r\ngain 3\r\nch> ") && gain_set == 3 && strstr(run("gain 4\r"), "usage") && gain_set == 3);

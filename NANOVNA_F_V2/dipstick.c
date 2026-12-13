@@ -733,9 +733,8 @@ int main(void) {
   for (;;) {
 #ifdef DT_FV2_USB
     console_poll();
-    if (shell_line_waiting()) pc_command_seen();
-    shell_run();                            // a console command runs here and nowhere else
-    dt_pc_tick(now_ms(), usb_connected());  // 3 s quiet or the cable pulled: the screen comes back
+    if (shell_line_waiting()) { pc_command_seen(); shell_run(); dt_pc_done(now_ms()); }   // a console command runs here and nowhere else
+    if (dt_pc_tick(now_ms(), usb_connected())) shell_session_end();   // 3 s after the last command, or the link down: the screen comes back
     bool completed = (shell_paused || dt_pc_active()) ? false : sweep(true);
 #else
     bool completed = sweep(true);

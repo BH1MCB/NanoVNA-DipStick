@@ -253,6 +253,9 @@ static int sh_is(const char *line, const char *cmd, const char **args) {
 
 static void sh_prompt(void) { sh_puts("ch> "); }
 
+/* The program on the computer has gone quiet: the screen sweeps again (pause ends) and data is its sweep */
+static void shell_session_end(void) { shell_paused = 0; sh_kept_n = 0; }
+
 /* Run the line that is waiting, if there is one. Only from the top of the main loop. */
 static void shell_run(void) {
   const char *a, *l = sh_line;

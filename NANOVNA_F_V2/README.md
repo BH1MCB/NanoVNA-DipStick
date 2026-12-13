@@ -60,8 +60,7 @@ NanoVNA-Saver reads the corrected values.
 While a program is using it, the unit shows **PC CONNECTED** with the last
 command and the number of sweeps, and DipStick's own sweeping stops. The keys
 and the touch screen do nothing then: stop the sweep in the program, and the
-screen you were on comes back 3 seconds after its last command, or as soon as
-the cable is pulled.
+screen you were on comes back 3 seconds after its last command.
 
 Things to know:
 
@@ -72,8 +71,11 @@ Things to know:
 
 For your own scripts, the console takes a line ending in Enter and answers
 like the NanoVNA family: `help` lists the commands, `info`, `version`,
-`scan <start Hz> <stop Hz> [points] [mask]` (up to 301 points),
-`frequencies`, `data 0`, `pause` and `resume`.
+`scan <start Hz> <stop Hz> [points] [mask]`, `frequencies`, `data 0`, `pause`
+and `resume`. `scan` sends every point it measures (tried up to 301). The unit
+keeps up to 201 of them for `frequencies` and `data` afterwards; after a longer
+scan, those two answer with the screen's own sweep. `pause` lasts until
+`resume`, or until the computer has been quiet for 3 seconds.
 
 The USB port and console are slagathor34's (PR #160), brought to Rev.C.
 

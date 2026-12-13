@@ -543,10 +543,15 @@ static void pc_mode(void) {
   expect("its data scan is", M.pc_sweeps == 2);
   t0 = chVTGetSystemTimeX();
   snap("fv2_pc_connected");
-  dt_pc_tick(t0 + 2999, 1);
+  expect("a tick that does not end it says so", !dt_pc_tick(t0 + 2999, 1));
   expect("2.999 s of quiet: still PC CONNECTED", U.view == V_PC && dt_pc_active());
-  dt_pc_tick(t0 + 3000, 1);
+  expect("the tick that ends it says so (the console's pause ends with it)", dt_pc_tick(t0 + 3000, 1));
+  expect("and only that one", !dt_pc_tick(t0 + 3001, 1));
   expect("3 s of quiet: back to Antenna Check", U.view == V_CHECK && dt_band == band && !dt_pc_active());
+  dt_pc_command("scan 1000000 2000000 1024 3"); t0 = chVTGetSystemTimeX();
+  dt_pc_done(t0 + 5000);                          // a scan that took 5 s: the quiet counts from its end
+  expect("a long scan: the 3 s count from when it finished", !dt_pc_tick(t0 + 7999, 1) && U.view == V_PC);
+  expect("3 s after it finished: back", dt_pc_tick(t0 + 8000, 1) && U.view == V_CHECK);
   dt_pc_command("version"); t0 = chVTGetSystemTimeX();
   dt_pc_tick(t0 + 10, 0);
   expect("cable pulled: back at once", U.view == V_CHECK && !dt_pc_active());
