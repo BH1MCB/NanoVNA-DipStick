@@ -277,8 +277,8 @@ static bool dt_cx_vf_ok(void);
 #if defined(DT_FV2) && !defined(DT_FV3) && !defined(DT_F1)   // the boards with the USB console
 #define DT_PC_MODE
 // PC CONNECTED (the F V2's USB console): a command from the computer takes the screen, and DipStick's own
-// sweeping stops (dipstick.c). A key or touch, 3 s with no command, or the cable pulled gives the screen
-// back as it was; the computer's next command takes it again (the PC wins).
+// sweeping stops (dipstick.c). Keys and touch do nothing meanwhile: the computer ends it. 3 s with no
+// command, or the cable pulled, gives the screen back as it was.
 #define DT_PC_QUIET_MS 3000u
 static void dt_render(void);
 static struct { bool active; uint8_t view, sel; systime_t last; uint16_t sweeps; char cmd[25]; } dt_pc;
@@ -767,7 +767,7 @@ static void dt_build_model(void) {
   case V_PC:
     M.screen = DT_SCR_PC; M.title = "PC";
     M.pc_cmd = dt_pc.cmd; M.pc_sweeps = dt_pc.sweeps;
-    dt_set_keys("BACK", NULL, NULL, NULL);
+    dt_set_keys(NULL, NULL, NULL, NULL);
     break;
 #endif
   case V_ABOUT:
@@ -2145,15 +2145,12 @@ static void dt_jog_hold(int d) {
 
 static void dt_ui_input(void) {
 #ifdef DT_PC_MODE
-  if (U.view == V_PC) {                            // any key or touch gives the screen back (and does nothing else)
-    bool any = false;
+  if (U.view == V_PC) {                            // keys and touch are taken and do nothing: the computer ends this screen
     if (operation_requested & OP_LEVER) {
       uint16_t status = btn_check();
       if (status & EVT_BUTTON_SINGLE_CLICK) btn_wait_release();
-      if (status) any = true;
     }
-    if ((operation_requested & OP_TOUCH) && touch_check() == EVT_TOUCH_PRESSED) { dt_touch_wait_up_or_cmd(); any = true; }
-    if (any) dt_pc_leave();
+    if ((operation_requested & OP_TOUCH) && touch_check() == EVT_TOUCH_PRESSED) dt_touch_wait_up_or_cmd();
     if (U.dirty && U.active) dt_render();
     return;
   }

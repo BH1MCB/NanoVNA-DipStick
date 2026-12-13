@@ -781,8 +781,7 @@ static void build_pc(const dt_model_t *m) {
     *p = 0; }
   dt_text(18, y + 16, &dt_font_body, T->strong, DT_LEFT, dt_strdup(b));
   y += 56;
-  wrap(18, y, DT_W - 36, &dt_font_small, T->muted, "Press any key to return. The next command from the computer brings this back.", 15);
-  soft_keys(m);
+  wrap(18, y, DT_W - 36, &dt_font_small, T->muted, "Stop the sweep on the computer to use DipStick again: this screen goes 3 s after its last command.", 15);
 }
 #endif
 

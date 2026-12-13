@@ -528,12 +528,13 @@ static void pc_mode(void) {
   expect("a command from the PC: PC CONNECTED, from Antenna Check", U.view == V_PC && dt_pc_active());
   dt_build_model();
   expect("it shows the last command", M.pc_cmd && !strcmp(M.pc_cmd, "info") && M.pc_sweeps == 0);
-  push();
-  expect("a key: back to Antenna Check on the same band, PC mode off", U.view == V_CHECK && dt_band == band && !dt_pc_active());
+  expect("no soft keys on it: the computer ends it", M.keys[0] == NULL && M.keys[1] == NULL && M.keys[2] == NULL && M.keys[3] == NULL && M.keys[4] == NULL);
+  push(); jog(1); long_push();
+  expect("keys do nothing while the computer has it", U.view == V_PC && dt_pc_active() && dt_band == band);
   dt_pc_command("scan 1000000 2000000 101 3");
   systime_t t0 = chVTGetSystemTimeX();
   dt_build_model();
-  expect("the next command brings it back (PC wins), and a scan counts as a sweep", U.view == V_PC && dt_pc_active() && M.pc_sweeps == 1);
+  expect("a scan counts as a sweep", U.view == V_PC && dt_pc_active() && M.pc_sweeps == 1);
   dt_pc_command("scan 1000000 2000000 101 0b001");
   dt_build_model();
   expect("a scan for frequencies only is not a second sweep (NanoVNA-Saver sends two scans a sweep)", M.pc_sweeps == 1);
@@ -551,8 +552,8 @@ static void pc_mode(void) {
   expect("cable pulled: back at once", U.view == V_CHECK && !dt_pc_active());
   dt_go(V_SETTINGS, 3); loop_once();
   dt_pc_command("frequencies");
-  tap(DT_W / 2, DT_H / 2);
-  expect("a touch leaves it too, back on the same Settings row", U.view == V_SETTINGS && U.sel == 3 && !dt_pc_active());
+  tap(DT_W / 2, DT_H / 2); tap(DT_W / 2, DT_H - 10);
+  expect("a touch does nothing either, even where BACK used to be", U.view == V_PC && dt_pc_active());
   dt_pc_command("a very long command line that goes on and on");
   dt_build_model();
   expect("the command shown is cut to 24 characters", M.pc_cmd && strlen(M.pc_cmd) == 24);
