@@ -12,9 +12,9 @@ typedef struct {
   int ok;                  /* 0 if the sampler did not deliver data */
 } rf_meas_t;
 
-/* The receiver's sampling: ADC rate, and samples a reading (0.6 ms a sweep point, 2 ms a calibration point) */
+/* The receiver's sampling: ADC rate, and samples a reading (about 0.6 ms a sweep point, 2 ms a calibration point) */
 #ifdef DT_FV2_REVC
-#define RF_ADC_HZ      600000u      /* 72 MHz core, ADC 12 MHz, 20 clocks a sample: 4 samples a 150 kHz cycle */
+#define RF_ADC_HZ      642857u      /* 72 MHz core, ADC 9 MHz, 14 clocks a sample: 7 cycles of 150 kHz in 30 samples */
 #define RF_NSAMP_SWEEP 360u
 #define RF_NSAMP_CAL   1200u
 #else

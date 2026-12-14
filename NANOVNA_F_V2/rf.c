@@ -6,7 +6,7 @@
  *   Below 135 MHz an Si5351 makes both signals: CLK1 = test signal, CLK0 = test signal + 150 kHz.
  *   From 135 MHz up two HMC830-type synthesizers do the same job (24 MHz reference). Rev.C: ADF4351 type.
  *   One receiver; switches pick what it listens to. Its 150 kHz output goes to ADC1 channel 6 (PA6),
- *   sampled at 1.5 MHz, so one cycle is exactly 10 samples. (Rev.C: 600 kHz and 4 samples, see RF_ADC_HZ.)
+ *   sampled at 1.5 MHz, so one cycle is exactly 10 samples. (Rev.C: 642.857 kHz, 7 cycles in 30 samples, see RF_ADC_HZ.)
  *
  *   Si5351 I2C        SCL PB8, SDA PB9
  *   Synth 1 (signal)  SEN PE2, SCK PE4, SDI PE3
@@ -268,9 +268,10 @@ static void sw_source(uint32_t f) {
 
 /* ---------------- sampling ---------------- */
 #ifdef DT_FV2_REVC
-#define CYCLE  4u                /* samples in one 150 kHz cycle (600 kHz) */
+#define CYCLE  30u               /* one table: 7 cycles of 150 kHz at 642.857 kHz. No IF harmonic below the 29th */
+                                 /* folds onto the IF (at 4 samples a cycle the 3rd did, misreading mismatches) */
 #define NBUF   1200u             /* multiple of CYCLE, so a buffer position also tells the phase */
-#define SETTLE 60u               /* samples to skip after moving a switch (100 us) */
+#define SETTLE 65u               /* samples to skip after moving a switch (100 us) */
 #else
 #define CYCLE  10u
 #define NBUF   3000u
@@ -280,8 +281,8 @@ static uint16_t adc_buf[NBUF];
 static uint32_t rd;
 static int adc_dead;
 #ifdef DT_FV2_REVC
-static const int16_t tab_cos[CYCLE] = {32767, 0, -32767, 0};
-static const int16_t tab_sin[CYCLE] = {0, 32767, 0, -32767};
+static const int16_t tab_cos[CYCLE] = {32767, 3425, -32051, -10126, 29934, 16384, -26509, -21925, 21925, 26509, -16383, -29934, 10126, 32051, -3425, -32767, -3425, 32051, 10126, -29934, -16384, 26509, 21925, -21925, -26509, 16383, 29934, -10126, -32051, 3425};
+static const int16_t tab_sin[CYCLE] = {0, 32587, 6813, -31163, -13328, 28377, 19260, -24351, -24351, 19260, 28377, -13328, -31163, 6813, 32587, 0, -32587, -6813, 31163, 13328, -28377, -19260, 24351, 24351, -19260, -28377, 13328, 31163, -6813, -32587};
 #else
 static const int16_t tab_cos[CYCLE] = {32767, 26509, 10126, -10126, -26509, -32767, -26509, -10126, 10126, 26509};
 static const int16_t tab_sin[CYCLE] = {0, 19260, 31163, 31163, 19260, 0, -19260, -31163, -31163, -19260};
@@ -348,7 +349,7 @@ static int adc_start(void) {
   ADC1_CR2 |= 1u << 2;
   for (int i = 0; i < 200000 && (ADC1_CR2 & (1u << 2)); i++) {}
 #ifdef DT_FV2_REVC
-  ADC1_SMPR2 = 1u << 18;                             /* channel 6: 7.5 cycles, 20 clocks a sample: 12 MHz / 20 = 600 kHz */
+  ADC1_SMPR2 = 0;                                    /* shortest sample time, 14 clocks a sample: 9 MHz / 14 = 642.857 kHz */
 #else
   ADC1_SMPR2 = 0;                                    /* shortest sample time: 14 clocks per sample */
 #endif

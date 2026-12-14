@@ -122,8 +122,8 @@ int hw_clock_init(void) {
     }
 #elif defined(DT_FV2_REVC)
     /* 12 MHz x 6 = 72 MHz, as the stock firmware runs it: USB = PLL / 1.5 = 48 MHz (bits 23:22 = 0),
-       APB1 /2, APB2 /1, ADC = APB2 /6 = 12 MHz. Bit 27 must stay 0: on the GD32 it is PLLMF[4]. */
-    RCC_CFGR = (4u << 18) | (1u << 16) | (4u << 8) | (2u << 14);
+       APB1 /2, APB2 /1, ADC = APB2 /8 = 9 MHz (rf.c). Bit 27 must stay 0: on the GD32 it is PLLMF[4]. */
+    RCC_CFGR = (4u << 18) | (1u << 16) | (4u << 8) | (3u << 14);
     RCC_CR |= 1u << 24;
     if (wait_set(&RCC_CR, 1u << 25, 1u << 25, 3000000)) {
       RCC_CFGR |= 2;

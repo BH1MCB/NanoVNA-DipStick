@@ -1,6 +1,8 @@
 // Host test of the NanoVNA-F V2 receiver sampling (NANOVNA_F_V2/rf.c), built for Rev.C by tools/host_tests.sh.
 // The 150 kHz IF is sampled by ADC1; a reading correlates the samples with one cycle of cos and sin.
-// Rev.C runs at 72 MHz (so USB can have 48 MHz): ADC 12 MHz, 20 clocks a sample = 600 kHz = 4 samples a cycle.
+// Rev.C runs at 72 MHz (so USB can have 48 MHz): ADC 9 MHz, 14 clocks a sample = 642.857 kHz, so 30 samples
+// hold exactly 7 cycles of the IF. A harmonic of the IF must not fold onto it (at 4 samples a cycle the 3rd did,
+// and a mismatched antenna read up to 0.27 SWR higher than V0.17 on a unit).
 #include <stdio.h>
 #include <stdint.h>
 #include <math.h>
@@ -13,27 +15,39 @@ static uint32_t adc_avail(void) { return NBUF; }
 static int fails;
 static void expect(const char *what, int ok) { printf("  %s %s\n", ok ? "ok  " : "FAIL", what); if (!ok) fails++; }
 
-static void test_cycle_is_quarter(void) {
-  expect("4 samples a 150 kHz cycle", CYCLE == 4);
-  expect("the buffer holds whole cycles", NBUF % CYCLE == 0);
-  expect("ADC rate / CYCLE is the 150 kHz IF", RF_ADC_HZ / CYCLE == 150000u);
-  expect("ADC rate is 12 MHz / 20 clocks", RF_ADC_HZ == 12000000u / 20u);
+#define FS (9000000.0 / 14.0)           // the ADC's real rate: 9 MHz, 14 clocks a sample
+
+static void test_cycle(void) {
+  expect("the table is 30 samples: 7 whole IF cycles", CYCLE == 30 && fabs(FS * 7 / CYCLE - 150000.0) < 0.01);
+  expect("RF_ADC_HZ is that rate", RF_ADC_HZ == 642857u);
+  expect("the buffer holds whole tables", NBUF % CYCLE == 0);
 }
 
 static void test_tables_orthogonal(void) {
   double cc = 0, ss = 0, cs = 0;
   for (unsigned i = 0; i < CYCLE; i++) { cc += (double)tab_cos[i] * tab_cos[i]; ss += (double)tab_sin[i] * tab_sin[i]; cs += (double)tab_cos[i] * tab_sin[i]; }
   expect("cos and sin carry the same weight", fabs(cc - ss) <= 0.01 * cc);
-  expect("cos and sin are orthogonal", cs == 0);
+  expect("cos and sin are orthogonal (to rounding)", fabs(cs) < 1e-5 * cc);
 }
 
-static double demod_deg(double phase_deg) {
-  double w = 2 * M_PI / CYCLE, p = phase_deg * M_PI / 180;
+static cf_t demod(double harmonic, double phase_deg) {
+  double w = 2 * M_PI * 150000.0 * harmonic / FS, p = phase_deg * M_PI / 180;
   for (unsigned i = 0; i < NBUF; i++) adc_buf[i] = (uint16_t)lround(2048 + 1000 * cos(w * i + p));
   rd = 0; adc_dead = 0;
   cf_t z; int lo, hi;
   adc_acc(360, &z, &lo, &hi);
-  return atan2(z.im, z.re) * 180 / M_PI;
+  return z;
+}
+static double demod_deg(double phase_deg) { cf_t z = demod(1, phase_deg); return atan2(z.im, z.re) * 180 / M_PI; }
+
+static void test_harmonics_do_not_fold(void) {
+  double one = hypot(demod(1, 30).re, demod(1, 30).im), worst = 0; int at = 0;
+  for (int k = 2; k <= 20; k++) for (int ph = 0; ph < 360; ph += 45) {
+    cf_t z = demod(k, ph); double r = hypot(z.re, z.im) / one;
+    if (r > worst) { worst = r; at = k; }
+  }
+  printf("  (largest harmonic leak, 2nd to 20th: %.4f at the %dth)\n", worst, at);
+  expect("no harmonic from the 2nd to the 20th reads above 1% of the IF", worst < 0.01);
 }
 
 static void test_demod_phase(void) {
@@ -45,14 +59,15 @@ static void test_demod_phase(void) {
 }
 
 static void test_time_per_reading(void) {
-  expect("a sweep reading takes 0.6 ms", (uint64_t)RF_NSAMP_SWEEP * 1000000u / RF_ADC_HZ == 600);
-  expect("a calibration reading takes 2 ms", (uint64_t)RF_NSAMP_CAL * 1000000u / RF_ADC_HZ == 2000);
+  expect("a sweep reading takes about 0.56 ms", fabs(RF_NSAMP_SWEEP / FS - 0.00056) < 0.00001);
+  expect("a calibration reading takes about 1.9 ms", fabs(RF_NSAMP_CAL / FS - 0.00187) < 0.00001);
   expect("readings are whole cycles", RF_NSAMP_SWEEP % CYCLE == 0 && RF_NSAMP_CAL % CYCLE == 0);
 }
 
 int main(void) {
-  test_cycle_is_quarter();
+  test_cycle();
   test_tables_orthogonal();
+  test_harmonics_do_not_fold();
   test_demod_phase();
   test_time_per_reading();
   printf(fails ? "%d FAILED\n" : "ALL PASSED\n", fails);
