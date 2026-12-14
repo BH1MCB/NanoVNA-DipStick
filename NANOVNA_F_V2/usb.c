@@ -128,6 +128,25 @@ static const uint8_t desc_config[67] = {
 };
 static const uint8_t desc_lang[4] = {4, 3, 0x09, 0x04};
 static const char *const desc_text[3] = {"DipStick", "NanoVNA-F V2", "FV2-DIPSTICK"};
+/* The serial number is the chip's 96-bit unique ID as 24 hex digits, so the PC can tell units apart
+   and keeps each one's port name (macOS) or COM number (Windows). Both chips keep it in three words
+   from 0x1FFFF7E8: Rev.C's GD32F103 (GD32F10x User Manual 1.5.2) and Rev.D's AT32F403A (AT32F403A/407
+   Reference Manual 1.3.2). A blank ID (all ones or all zeros) keeps FV2-DIPSTICK (Chris Myers).
+   Checked on a Rev.C unit. Rev.D follows the manual but has not been tried on a Rev.D unit yet. */
+#ifndef USB_UID_WORD
+#define USB_UID_WORD(i) REG(0x1FFFF7E8u + 4u * (i))
+#endif
+static char serial_text[25];
+static const char *serial_number(void) {
+  uint32_t all1 = 0xFFFFFFFFu, any = 0;
+  for (unsigned w = 0; w < 3; w++) {
+    uint32_t v = USB_UID_WORD(w);
+    all1 &= v; any |= v;
+    for (unsigned d = 0; d < 8; d++) serial_text[8 * w + d] = "0123456789ABCDEF"[v >> (28 - 4 * d) & 15];
+  }
+  serial_text[24] = 0;
+  return (all1 == 0xFFFFFFFFu || any == 0) ? desc_text[2] : serial_text;
+}
 
 /* ---- state ---- */
 static volatile uint8_t started, configured;
@@ -242,6 +261,7 @@ static int setup(const uint8_t *s) {
       if (kind == 3 && idx == 0) { ctl_answer(desc_lang, sizeof desc_lang, len); return 1; }
       if (kind == 3 && idx <= 3) {
         const char *t = desc_text[idx - 1];
+        if (idx == 3) t = serial_number();
         unsigned n = 0;
         ctl_buf[1] = 3;
         while (t[n] && 2 + 2 * n + 1 < sizeof ctl_buf) { ctl_buf[2 + 2 * n] = (uint8_t)t[n]; ctl_buf[3 + 2 * n] = 0; n++; }

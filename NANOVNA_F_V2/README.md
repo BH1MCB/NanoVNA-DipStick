@@ -64,6 +64,10 @@ screen you were on comes back 3 seconds after its last command.
 
 Things to know:
 
+- Each unit's USB serial number is its chip's unique ID, so two units on one
+  computer get separate ports, and each keeps its own port name or COM number.
+  On Rev.D this still needs testing: if yours shows `FV2-DIPSTICK` or the same
+  serial number as another unit, please report it.
 - Only PORT 1 is measured. On Rev.C the PORT 2 (S21) values read zero.
 - NanoVNA-Saver offers no screenshots: DipStick has no `capture` command.
 - Rev.D builds include the same USB code, but this version has not been tried on

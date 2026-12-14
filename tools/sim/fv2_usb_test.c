@@ -56,6 +56,9 @@ static void sim_wr(unsigned off, unsigned v) {
 static int irq_enabled, irq_offs, irq_bad;   // the interrupt's enable bit; times it was switched off; a switch-on while it should be held
 #define USB_IRQ_OFF()  (irq_enabled = 0, irq_offs++)
 #define USB_IRQ_ON()   (irq_enabled = 1)
+// The chip's 96-bit unique ID, three words (Chris Myers)
+static uint32_t sim_uid[3] = {0x12345678u, 0x9ABCDEF0u, 0x0F1E2D3Cu};
+#define USB_UID_WORD(i) sim_uid[i]
 #include "../../NANOVNA_F_V2/usb.c"
 
 // ---- the PC ----
@@ -208,6 +211,15 @@ int main(void) {
   { int n = ctrl_in(0x80, 6, 0x0302, 0x0409, 255, b);
     char t[32] = ""; for (int i = 2; i < n && i < 60; i += 2) t[i / 2 - 1] = (char)b[i];
     expect("the product name is NanoVNA-F V2", n == 2 + 2 * 12 && b[1] == 3 && !strcmp(t, "NanoVNA-F V2")); }
+  { int n = ctrl_in(0x80, 6, 0x0303, 0x0409, 255, b);
+    char t[32] = ""; for (int i = 2; i < n && i < 60; i += 2) t[i / 2 - 1] = (char)b[i];
+    expect("the serial number is the chip's unique ID, 24 hex digits", n == 2 + 2 * 24 && b[1] == 3 && !strcmp(t, "123456789ABCDEF00F1E2D3C"));
+    sim_uid[0] = sim_uid[1] = sim_uid[2] = 0xFFFFFFFFu;     // no ID programmed: blank
+    n = ctrl_in(0x80, 6, 0x0303, 0x0409, 255, b);
+    memset(t, 0, sizeof t); for (int i = 2; i < n && i < 60; i += 2) t[i / 2 - 1] = (char)b[i];
+    expect("a blank ID gives the fixed serial number", !strcmp(t, "FV2-DIPSTICK"));
+    sim_uid[0] = 0x12345678u; sim_uid[1] = 0x9ABCDEF0u; sim_uid[2] = 0x0F1E2D3Cu;
+  }
   expect("maker and serial number strings", ctrl_in(0x80, 6, 0x0301, 0x0409, 255, b) > 4 && ctrl_in(0x80, 6, 0x0303, 0x0409, 255, b) > 4);
   expect("a descriptor we do not have is refused", ctrl_in(0x80, 6, 0x0600, 0, 10, b) == H_STALL && ctrl_in(0x80, 6, 0x0304, 0x0409, 255, b) == H_STALL);
   expect("and the next request is answered all the same", ctrl_in(0x80, 6, 0x0100, 0, 64, b) == 18);
