@@ -296,9 +296,13 @@ static bool l_live;
 // so a shorter new value leaves nothing of the old one behind
 static void l_textf(int x, int y, int align, int size, pixel_t fg, pixel_t bg, int fw, const char *s) {
   int w = l_text(x, y, align, size, fg, bg, s), h = l_font_h(size);
-  if (w >= fw) return;
   int x0 = align == 1 ? x - fw / 2 : align == 2 ? x - fw : x;
   int tx = align == 1 ? x - w / 2 : align == 2 ? x - w : x;
+  // "HIGH" has no huge letters and is drawn in the big font, which is shorter: clear what a huge
+  // number left under it (the lower half of the old digits stayed on screen, issue #210)
+  int th = l_font_box(l_font(size, s)).h;
+  if (th < h && w > 0) l_fill(tx, y + th, w < fw ? w : fw, h - th, bg);
+  if (w >= fw) return;
   if (tx > x0) l_fill(x0, y, tx - x0, h, bg);
   if (tx + w < x0 + fw) l_fill(tx + w, y, x0 + fw - tx - w, h, bg);
 }
