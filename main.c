@@ -332,6 +332,16 @@ toggle_sweep(void)
   sweep_mode ^= SWEEP_ENABLE;
 }
 
+#ifdef __DT_LITE__
+// What the console's `resume` does. Lite calls it on a key or a touch while sweeping is paused:
+// a PC program's `scan` or `freq` pauses it, and Lite's screens have no RESUME key (issue #174)
+void dtl_resume_sweep(void)
+{
+  update_frequencies();
+  resume_sweep();
+}
+#endif
+
 //
 //  Optimized Kaiser window functions for transform domain
 //
@@ -1484,6 +1494,11 @@ VNA_SHELL_FUNCTION(cmd_scan)
   if (sweep_ch & (SWEEP_CH0_MEASURE|SWEEP_CH1_MEASURE))
     sweep(false, sweep_ch);
   pause_sweep();
+#ifdef __DT_LITE__
+  // measured[] now holds this scan, not the screen's band: the sweep thread set dt_sweep_fresh
+  // before running this command, and Lite would show the scan as the band's reading (issue #174)
+  dt_sweep_fresh = false;
+#endif
   // Output data after if set (faster data receive)
   if (mask) {
     if (mask&SCAN_MASK_BINARY){

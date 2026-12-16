@@ -1575,7 +1575,24 @@ static void l_jog_hold(int d) {
   last_button_down_ticks = chVTGetSystemTimeX();
 }
 
+// A PC program's `scan` (or `freq`) leaves sweeping paused on its own frequencies and point
+// count, and only the console's `resume` starts it again. Lite has no RESUME key, so its screens
+// waited for a sweep that never came until a power cycle (issue #174; #259 on the H4). A key or
+// a touch on the unit does what `resume` does; a screen that sweeps a band or a tune frequency
+// sets that up again, as when it opened. Of the console's commands only `touch` (a tap sent from
+// the PC) raises OP_LEVER or OP_TOUCH, so a PC program that only scans keeps its pause.
+void dtl_resume_sweep(void);                        // main.c
+static void l_resume(void) {
+  dtl_resume_sweep();
+  if (L.view == LV_TUNE || (L.view == LV_KEYPAD && !L.kp_target)) { dt_tune_reset(); l_tune_apply(); }
+  else if (dt_band >= 0 && (L.view == LV_CHECK || L.view == LV_CHART || L.view == LV_SMITH || L.view == LV_KEYPAD))
+    dt_select_band(dt_band);
+  L.have = false;
+  L.dirty = true;
+}
+
 static void dt_ui_input(void) {
+  if ((operation_requested & (OP_LEVER | OP_TOUCH)) && !(sweep_mode & SWEEP_ENABLE)) l_resume();
   if (operation_requested & OP_LEVER) {
     uint16_t status = btn_check();
     if (status & EVT_BUTTON_SINGLE_CLICK) {

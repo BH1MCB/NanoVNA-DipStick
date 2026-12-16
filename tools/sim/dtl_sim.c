@@ -54,6 +54,9 @@ enum { TRC_LOGMAG = 0, TRC_SMITH = 3, TRC_SWR = 6, TRC_R = 9, TRC_X = 10 };
 #define UI_NORMAL 0
 #define OP_LEVER 1
 #define OP_TOUCH 2
+// main.c's sweep_mode: a PC program's `scan` or `freq` clears SWEEP_ENABLE (issue #174)
+#define SWEEP_ENABLE 0x01
+static uint8_t sweep_mode = SWEEP_ENABLE;
 #define EVT_BUTTON_SINGLE_CLICK 0x01
 #define EVT_BUTTON_DOWN_LONG    0x04
 #define EVT_UP   0x10
@@ -390,7 +393,28 @@ static const char *sim_keys[4];   // the soft key labels as last drawn (see L_KE
 // Test driver
 //------------------------------------------------------------------------------
 static int fails, shot_n;
-static void loop_once(void) { sim_sweep(); dt_sweep_fresh = true; dt_ui_draw(REDRAW_PLOT); sim_now += 300; }   // main.c: sweep, then draw
+// main.c: sweep, then draw. Paused, nothing is swept; a change of what is swept still asks for
+// REDRAW_PLOT (update_frequencies()), which the screens take as "no reading yet"
+static void loop_once(void) {
+  if (sweep_mode & SWEEP_ENABLE) { sim_sweep(); dt_sweep_fresh = true; dt_ui_draw(REDRAW_PLOT); }
+  else dt_ui_draw(dt_sweep_fresh ? 0 : REDRAW_PLOT);
+  sim_now += 300;
+}
+// main.c's dtl_resume_sweep(): what the console's `resume` does
+void dtl_resume_sweep(void) { dt_sweep_fresh = false; sweep_mode |= SWEEP_ENABLE; }
+// As main.c's cmd_scan: one sweep of the PC program's own frequencies and point count into
+// measured[] (frequency0 and frequency1 are left alone), then sweeping paused. Lite's cmd_scan
+// also marks measured[] as no longer the screen's sweep.
+static void sim_scan(freq_t start, freq_t stop, int points) {
+  sweep_points = points;
+  for (int i = 0; i < points; i++) {
+    double f = points > 1 ? start + (double)(stop - start) * i / (points - 1) : start;
+    double complex g = (cal_status & CALSTAT_APPLY) ? part_gamma(attached, f) : raw_reading(attached, f);
+    measured[0][i][0] = creal(g); measured[0][i][1] = cimag(g);
+  }
+  sweep_mode &= ~SWEEP_ENABLE;
+  dt_sweep_fresh = false;
+}
 static void shot(const char *name) {
   char path[256]; snprintf(path, sizeof path, "out_lite/%02d_%s.ppm", ++shot_n, name);
   FILE *f = fopen(path, "wb"); fprintf(f, "P6 240 320 255\n"); fwrite(fb, 1, sizeof fb, f); fclose(f);
@@ -1021,6 +1045,38 @@ int main(int argc, char **argv) {
     cab_len = 12.0; cab_end = -1; L.cx_err = 0; L.cx_step = 1; l_cx_open();
     expect("a real short at 12 m is still refused at the open step", L.cx_err == L_CX_SHORTED);
     cab_end = 1; L.cx_step = 0;
+    attached = PART_ANTENNA; l_go(LV_MENU, 0);
+  }
+  printf("14. A PC program's scan pauses sweeping: a key on the unit starts it again (issue #174)\n");
+  {
+    attached = PART_LOAD;                            // a reading that is not "No load" (SWR near 1)
+    l_go(LV_MENU, 0); L.sel = LM_CHECK; push(); loop_once(); loop_once();
+    expect("Antenna Check is live before the scan", L.view == LV_CHECK && L.have);
+    int band = dt_band, pts = sweep_points; float swr0 = L.res.swr;
+    sim_scan(143100000, 143100000, 21);              // the command in issue #174
+    for (int i = 0; i < 3; i++) loop_once();
+    expect("with no key, sweeping stays paused (a PC program keeps its pause)", !(sweep_mode & SWEEP_ENABLE));
+    keyl("BAND+"); keyl("BAND-"); for (int i = 0; i < 3; i++) loop_once();
+    expect("Antenna Check: a key starts sweeping again", (sweep_mode & SWEEP_ENABLE) != 0);
+    expect("Antenna Check: its band is swept again, at its own point count", dt_band == band && sweep_points == pts && L.have);
+    expect("Antenna Check reads the LOAD before the scan", swr0 < 1.5f);
+    expect("Antenna Check: it reads as before the scan", fabsf(L.res.swr - swr0) < 0.05f);
+    // The same in Tune Mode, after a scan of 3 points (as the VNA Air sends, issue #56)
+    long_push(); L.sel = LM_TUNE; push(); loop_once(); loop_once();
+    float t0 = L.tune_swr; freq_t tf = L.tune_f;
+    sim_scan(1000000, 2000000, 3);
+    for (int i = 0; i < 3; i++) loop_once();
+    keyl("+"); keyl("-"); for (int i = 0; i < 3; i++) loop_once();
+    expect("Tune Mode: a key starts sweeping again at the tune frequency",
+           (sweep_mode & SWEEP_ENABLE) && L.tune_f == tf && frequency0 == tf && frequency1 == tf && sweep_points == SWEEP_POINTS_MIN);
+    expect("Tune Mode: it reads as before the scan", fabsf(L.tune_swr - t0) < 0.05f);
+#ifdef DT_LITE_SMITH
+    long_push(); L.sel = LM_SMITH; push(); loop_once(); loop_once();
+    sim_scan(143100000, 143100000, 21);
+    for (int i = 0; i < 3; i++) loop_once();
+    jog(1); for (int i = 0; i < 3; i++) loop_once();
+    expect("Smith chart: the jog starts sweeping again on its band", (sweep_mode & SWEEP_ENABLE) && sweep_points == pts && L.have);
+#endif
     attached = PART_ANTENNA; l_go(LV_MENU, 0);
   }
   fails += golden_finish(argc, argv);
