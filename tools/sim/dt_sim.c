@@ -643,7 +643,10 @@ static int dt_sim_fv2(void) {
   push(); push(); expect("brightness 100 -> 25 wraps", config._brightness == 25); push(); push();
   dt_go(V_SETTINGS, S_SCREEN); push(); dt_build_model();
   expect("screen flipped", rotation == DT_ROT_PORTRAIT_ALT && !strcmp(M.items[S_SCREEN].value, "Flipped"));
-  push(); dt_build_model();
+  { q_touch_x = DT_H - 1 - (DT_KEYS_Y + 16); q_touch_y = 280; q_touch_phase = 1;
+    operation_requested |= OP_TOUCH; dt_ui_input(); loop_once();
+    expect_view(V_MENU, M_SETTINGS); }
+  dt_go(V_SETTINGS, S_SCREEN); push(); dt_build_model();
   expect("screen back", rotation == DT_ROT_PORTRAIT && !strcmp(M.items[S_SCREEN].value, "Ports on top"));
   dt_go(V_SETTINGS, 0); dt_build_model();
   snap("fv2_settings");

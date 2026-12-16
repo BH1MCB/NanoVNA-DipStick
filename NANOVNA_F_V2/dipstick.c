@@ -242,6 +242,7 @@ static void chThdSleepMilliseconds(int ms) {
 #endif
 static uint32_t sweep_nsamp = NSAMP_SWEEP;
 static void input_poll(void);
+static void dt_apply_rotation(void);
 
 static freq_t getFrequency(int i) {
   int n = sweep_points > 1 ? sweep_points - 1 : 1;
@@ -515,6 +516,7 @@ static void cross(int x, int y, uint16_t c) { fill(x - 24, y - 2, 49, 5, c); fil
 static void ui_touch_cal_exec(void) {
   static const int16_t tx[3] = {TC_X0, TC_X1, TC_X0}, ty[3] = {TC_Y0, TC_Y0, TC_Y1};
   int raw[3][2];
+  lcd_set_orient(0);
   fill(0, 0, LCD_W, LCD_H, C_BG);
   text(LCD_W / 2, 300, &dt_font_big, C_ACCENT, C_BG, 1, "Touch calibration");
   text(LCD_W / 2, 350, &dt_font_body, C_TEXT, C_BG, 1, "Touch the centre of each yellow cross");
@@ -559,6 +561,7 @@ static void ui_touch_cal_exec(void) {
     }
   }
 out:
+  dt_apply_rotation();
   last_button = (uint16_t)get_buttons();
   last_button_down_ticks = now_ms();
   request_to_redraw(REDRAW_ALL);
