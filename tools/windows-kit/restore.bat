@@ -8,6 +8,8 @@ echo   exactly as it was before.
 echo.
 if not exist "dfu-util.exe" (
   echo   dfu-util.exe is missing from this folder.
+  echo   Unzip the whole kit into one folder and run restore.bat from there.
+  echo   If you did, your antivirus may have removed it: see README.txt.
   goto :end
 )
 
@@ -51,6 +53,8 @@ if "%FLASH%"=="fail" (
   type "%TEMP%\dipstick_restore.txt"
   echo.
   echo   Unplug the H, switch it off, put it back in update mode and try again.
+  echo   If it stops partway again, plug the H in through a USB hub: some newer
+  echo   computers lose the transfer partway, and a hub usually fixes that.
   echo   Help: https://github.com/HamRadioDude/NanoVNA-DipStick/issues
   goto :end
 )

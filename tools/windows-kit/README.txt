@@ -31,17 +31,30 @@ If it is still not found, Windows needs a driver for the H's update mode:
 7. Run install.bat again.
 
 
+If the install stops partway
+----------------------------
+On some computers the H is found, but the transfer then stops partway: the
+window shows no change for several minutes, or says the backup or the install
+did not finish. That does not harm the H: it can normally be flashed again.
+1. Unplug the H and switch it off and on. If DipStick Lite comes up, it is
+   installed. If not, put the H back in update mode.
+2. Plug it in through a USB hub and run install.bat again. ST, which makes
+   the H's processor, lists this as a known problem with some newer
+   computers, and a hub between the computer and the H is its fix.
+3. Or use the DipStick web installer by VU22DX: https://ds.vu22dx.com
+   It is not part of DipStick, but it installs the same release files. It
+   runs in Chrome or Edge, needs the same driver as this kit, and has worked
+   where this kit stopped. It also works if your antivirus removed
+   dfu-util.exe from this folder.
+What dfu-util said is in %TEMP%\dipstick_backup.txt and
+%TEMP%\dipstick_flash.txt: paste it into your issue if you need help.
+
+
 If something goes wrong
 -----------------------
 Update mode is built into the chip and is not erased by this, so a failed
 install can normally be flashed again: put the H back in update mode and run
 install.bat (or restore.bat) again. There is still no warranty.
-
-If the window shows no change for several minutes after "Don't unplug the H",
-close it, unplug the H and switch it off and on. If DipStick Lite comes up,
-it is installed. If the screen stays dark, put the H back in update mode and
-run install.bat again. The %TEMP%\dipstick_flash.txt file holds what dfu-util
-said: paste it into your issue if you need help.
 
 Step-by-step guide, with pictures of what to expect:
   https://github.com/HamRadioDude/NanoVNA-DipStick/blob/main/INSTALL-Lite.md

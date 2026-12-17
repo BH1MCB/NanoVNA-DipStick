@@ -20,6 +20,7 @@ echo.
 if not exist "dfu-util.exe" (
   echo   dfu-util.exe is missing from this folder.
   echo   Unzip the whole kit into one folder and run install.bat from there.
+  echo   If you did, your antivirus may have removed it: see README.txt.
   goto :end
 )
 
@@ -114,6 +115,9 @@ for /f %%T in ('powershell -NoProfile -Command "Get-Date -Format yyyyMMdd-HHmmss
 if not defined TS set "TS=%RANDOM%"
 set "BACKUP=h-backup-%TS%.bin"
 echo   Step 1 of 2: backing up what is on the H now to %BACKUP%
+echo   This takes a few seconds. If it is still here after a minute, nothing
+echo   has been changed yet: close this window and see README.txt, under
+echo   "If the install stops partway".
 dfu-util.exe -d 0483:df11 -a 0 -s 0x08000000:131072 -U "%BACKUP%" > "%TEMP%\dipstick_backup.txt" 2>&1
 set "BSIZE=0"
 if exist "%BACKUP%" for %%A in ("%BACKUP%") do set "BSIZE=%%~zA"
@@ -166,6 +170,14 @@ echo   To go back to what was on the H before, run restore.bat.
 goto :end
 
 :help
+echo.
+echo   If it stopped partway, try one of these:
+echo     - Plug the H in through a USB hub and run install.bat again. Some
+echo       newer computers find the H but then lose the transfer partway,
+echo       and a hub between the computer and the H usually fixes that.
+echo     - Or use the DipStick web installer by VU22DX: https://ds.vu22dx.com
+echo       It runs in Chrome or Edge. It is not part of DipStick, but it
+echo       installs the same release files.
 echo.
 echo   Need help? Open an issue at
 echo     https://github.com/HamRadioDude/NanoVNA-DipStick/issues
