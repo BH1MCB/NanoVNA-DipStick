@@ -49,6 +49,8 @@ void delay_ms(uint32_t ms);
 void wdt_feed(void);             /* in case the bootloader started the watchdog */
 void udelay(uint32_t us);
 void lcd_init(void);
+void lcd_brightness(int pct);
+void lcd_set_orient(int flipped);
 extern uint8_t lcd_id[3];      /* the screen's ID bytes (the bootloader shows them as "LCD:") */
 extern uint8_t lcd_alt;        /* 1 = right key held at power-on */
 void fill(int x, int y, int w, int h, uint16_t c);
