@@ -77,6 +77,9 @@ static void apply_VNA_mode(int idx, int op) { if (idx == VNA_MODE_CONNECTION && 
 
 typedef struct { freq_t lo, hi; const char *name; } dt_band_t;
 #define DT_BAND_COUNT     26
+#define DT_CUSTOM_RANGE                   // as nanovna.h for Lite
+#define DT_BAND_CUSTOM    DT_BAND_COUNT
+#define DT_BANDS_ALL      (DT_BAND_COUNT + 1)
 #define DT_BAND_HF_FIRST    0
 #define DT_BAND_VU_FIRST   10
 #define DT_BAND_LORA_FIRST 16
@@ -86,7 +89,8 @@ enum {
 };
 enum { DT_ITU_R1 = 1, DT_ITU_R2 = 2, DT_ITU_R3 = 3 };
 typedef struct { uint8_t flags, stamp; float swr, r, x; freq_t f_dip, bw_lo, bw_hi; } dt_result_t;
-extern const dt_band_t dt_bands[DT_BAND_COUNT];
+extern const dt_band_t dt_bands[DT_BANDS_ALL];
+extern freq_t dt_custom_lo, dt_custom_hi;
 extern int8_t dt_mode;
 extern int8_t dt_itu;
 freq_t dt_band_lo(int b);
@@ -103,6 +107,7 @@ typedef struct {
 #define DT_LOG(...) do {} while (0)
 #define DT_CAL_FROM_SD 0xD2
 #define DT_CAL_STARTER 0xD3
+#define DT_CAL_CUSTOM 0xD4
 static struct { uint8_t _reserved; float _cal_data[5][SWEEP_POINTS_MAX][2]; } current_props;
 static int import_calls;
 static int dt_import_old_cal(void) { import_calls++; return 0; }
@@ -1197,6 +1202,56 @@ int main(int argc, char **argv) {
     for (int r = 0; r < L_CAL_PRESETS; r++) in |= l_cal_ranges[r].lo <= dt_bands[i].lo && dt_bands[i].hi <= l_cal_ranges[r].hi;
     char m[96]; snprintf(m, sizeof m, "%s is inside a calibration range", dt_bands[i].name);
     expect(m, in);
+  }
+  printf("18. Custom range: type a start and an end, measure it, calibrate it (4m and the like)\n");
+  {
+    for (int i = 0; i < SAVEAREA_MAX; i++) slot_used[i] = false;
+    dt_custom_lo = dt_custom_hi = 0; attached = PART_ANTENNA;
+    // a VHF/UHF calibration, so a range inside it can be measured before it has its own
+    l_go(LV_CAL_SETUP, 1); push(); attached = PART_OPEN; keyl("MEASURE"); attached = PART_SHORT; keyl("MEASURE"); attached = PART_LOAD; keyl("MEASURE");
+    expect("a VHF/UHF calibration in slot 1", L.view == LV_CAL_DONE && slot_used[1]);
+    attached = PART_ANTENNA;
+    l_go(LV_BANDS, DT_BAND_CUSTOM); screen("custom_bands_unset");
+    expect("the last band is Custom, asking for a range", !strcmp(l_band_label(DT_BAND_CUSTOM), "Custom") && !strcmp(l_band_value(DT_BAND_CUSTOM), "TYPE A RANGE"));
+    l_open_band(DT_BAND_COUNT - 1); l_band_step(1); expect("with no range, BAND+ skips Custom", dt_band == 0);
+    l_go(LV_BANDS, DT_BAND_CUSTOM);
+    push(); expect("OPEN asks for the start", L.view == LV_KEYPAD && L.kp_target == 2); screen("custom_start");
+    l_kp_press('7'); l_kp_press('0'); keyl("MHz");
+    expect("then the end", L.view == LV_KEYPAD && L.kp_target == 3 && L.kp_lo == 70000000U);
+    l_kp_press('6'); l_kp_press('9'); keyl("MHz");
+    expect("an end below the start is refused", L.view == LV_KEYPAD && L.kp_err != NULL); screen("custom_end_low");
+    l_kp_press('<'); l_kp_press('<'); l_kp_press('7'); l_kp_press('0'); l_kp_press('.'); l_kp_press('5'); keyl("MHz");
+    expect("Antenna Check opens on it", L.view == LV_CHECK && dt_band == DT_BAND_CUSTOM && dt_custom_lo == 70000000U && dt_custom_hi == 70500000U);
+    expect("swept exactly as typed", frequency0 == 70000000U && frequency1 == 70500000U);
+    expect("measured with the VHF/UHF calibration", dt_band_cal_slot(DT_BAND_CUSTOM) == 1 && l_cal_ok());
+    expect("kept in the last slot, not yet calibrated", slot_used[L_CUSTOM_SLOT] && slots[L_CUSTOM_SLOT]._reserved == DT_CAL_CUSTOM &&
+           !(slots[L_CUSTOM_SLOT]._cal_status & CALSTAT_APPLY) && slots[L_CUSTOM_SLOT]._frequency0 == 70000000U);
+    loop_once(); loop_once(); screen("custom_check");
+    dt_custom_lo = dt_custom_hi = 0; l_custom_load();
+    expect("after switching off and on it is still there", dt_custom_lo == 70000000U && dt_custom_hi == 70500000U);
+    l_open_band(DT_BAND_COUNT - 1); l_band_step(1);
+    expect("BAND+ from the last preset goes to Custom", dt_band == DT_BAND_CUSTOM);
+    l_band_step(1); expect("and on to the first band", dt_band == 0);
+    l_go(LV_CAL_SETUP, L_CAL_PRESETS); screen("custom_cal_setup");
+    expect("Calibrate has a Custom row with the range", !strcmp(l_cal_label(L_CAL_PRESETS), "Custom") && !strcmp(l_cal_value(L_CAL_PRESETS), "70.000-70.500"));
+    push(); expect("its calibration sweeps the range", L.view == LV_CAL_STEP && frequency0 == 70000000U && frequency1 == 70500000U);
+    attached = PART_OPEN; keyl("MEASURE"); attached = PART_SHORT; keyl("MEASURE"); attached = PART_LOAD; keyl("MEASURE");
+    expect("saved in the last slot, as the custom range", L.view == LV_CAL_DONE && !L.cal_bad && slots[L_CUSTOM_SLOT]._reserved == DT_CAL_CUSTOM &&
+           (slots[L_CUSTOM_SLOT]._cal_status & CALSTAT_APPLY));
+    attached = PART_ANTENNA; l_open_band(DT_BAND_CUSTOM);
+    expect("Custom now uses its own calibration", dt_band_cal_slot(DT_BAND_CUSTOM) == L_CUSTOM_SLOT);
+    l_open_band(11); expect("2m keeps the VHF/UHF one", dt_band_cal_slot(11) == 1);
+    // the same range typed again keeps its calibration; CHANGE on the Custom row types a new one
+    l_go(LV_BANDS, DT_BAND_CUSTOM); screen("custom_bands_set");
+    keyl("CHANGE"); expect("CHANGE asks for the start", L.view == LV_KEYPAD && L.kp_target == 2);
+    l_kp_press('7'); l_kp_press('0'); keyl("MHz"); l_kp_press('7'); l_kp_press('0'); l_kp_press('.'); l_kp_press('5'); keyl("MHz");
+    expect("the same range keeps its calibration", (slots[L_CUSTOM_SLOT]._cal_status & CALSTAT_APPLY) && dt_band_cal_slot(DT_BAND_CUSTOM) == L_CUSTOM_SLOT);
+    // a calibration imported from stock in the last slot: asked before it is replaced
+    slots[L_CUSTOM_SLOT]._reserved = DT_CAL_IMPORTED;
+    l_kp_open(2); l_kp_press('5'); l_kp_press('0'); keyl("MHz"); l_kp_press('5'); l_kp_press('4'); keyl("MHz");
+    expect("first press: asks", L.view == LV_KEYPAD && L.kp_armed && slots[L_CUSTOM_SLOT]._reserved == DT_CAL_IMPORTED); screen("custom_replace");
+    keyl("MHz"); expect("second press: replaced", L.view == LV_CHECK && slots[L_CUSTOM_SLOT]._reserved == DT_CAL_CUSTOM && dt_custom_lo == 50000000U);
+    l_go(LV_MENU, 0);
   }
   { char m[128]; snprintf(m, sizeof m, "every character drawn is in its font (missing: \"%s\")", l_missing_ch);
     expect(m, l_missing == 0); }

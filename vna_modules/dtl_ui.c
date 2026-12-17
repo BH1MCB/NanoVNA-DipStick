@@ -87,6 +87,12 @@ static const l_calrange_t l_cal_ranges[] = {
   {"ADS-B/23cm", 940000000, 1300000000, 3},   // 978 and 1090 (chevybowtie, pull request #104), and 23cm (issue #281)
 };
 #define L_CAL_PRESETS 4
+// Custom range: one more Calibrate row and one more band, kept in the last calibration slot with
+// DT_CAL_CUSTOM in _reserved. The slot holds its edges even before it is calibrated (no APPLY then).
+#define L_CAL_ROWS    (L_CAL_PRESETS + 1)
+#define L_CUSTOM_SLOT (SAVEAREA_MAX - 1)
+static freq_t l_cal_lo(int r) { return r < L_CAL_PRESETS ? l_cal_ranges[r].lo : dt_custom_lo; }
+static freq_t l_cal_hi(int r) { return r < L_CAL_PRESETS ? l_cal_ranges[r].hi : dt_custom_hi; }
 static const uint8_t l_cal_type[3] = {CAL_OPEN, CAL_SHORT, CAL_LOAD};
 static const char *const l_cal_part[3] = {"OPEN", "SHORT", "LOAD"};
 
@@ -118,7 +124,9 @@ static struct {
   dt_cable_t cab;
   // Number pad (issue #68): the TARGET in Antenna Check, or the frequency in Tune Mode
   char kp[L_KP_LEN + 1];
-  uint8_t kp_target;                     // 1: opened from Antenna Check, to type the TARGET
+  uint8_t kp_target;                     // 1: opened from Antenna Check, to type the TARGET; 2, 3: the custom range's start, end
+  uint8_t kp_armed;                      // custom range: the last slot holds another calibration, press again to replace it
+  freq_t kp_lo;                          // custom range: the start typed
   const char *kp_err;
 } L;
 
@@ -405,9 +413,9 @@ static void l_open_band(int b) {
 }
 
 static void l_band_step(int dir) {
-  int b = dt_band + dir;
-  if (b < 0) b = DT_BAND_COUNT - 1;
-  if (b >= DT_BAND_COUNT) b = 0;
+  int n = dt_custom_hi ? DT_BANDS_ALL : DT_BAND_COUNT, b = dt_band + dir;
+  if (b < 0) b = n - 1;
+  if (b >= n) b = 0;
   l_open_band(b);
   L.dirty = true;
 }
@@ -444,8 +452,21 @@ static void l_tune_leave(void) {
 static const char l_kp_keys[12] = {'1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '<'};
 
 static void l_kp_open(uint8_t target) {
-  L.kp[0] = 0; L.kp_err = NULL; L.kp_target = target;
+  L.kp[0] = 0; L.kp_err = NULL; L.kp_target = target; L.kp_armed = 0;
   l_go(LV_KEYPAD, 0);
+}
+// Custom range: keep its edges in the last slot (calibrated already if they are the same)
+static void l_custom_store(freq_t lo, freq_t hi) {
+  const properties_t *p = get_properties(L_CUSTOM_SLOT);
+  dt_custom_lo = lo; dt_custom_hi = hi;
+  if (p && p->_reserved == DT_CAL_CUSTOM && p->_frequency0 == lo && p->_frequency1 == hi) return;
+  frequency0 = lo; frequency1 = hi;                // (dt_select_band() sets the sweep again after this)
+  cal_status = 0; current_props._reserved = DT_CAL_CUSTOM;
+  caldata_save(L_CUSTOM_SLOT);
+}
+static void l_custom_load(void) {
+  const properties_t *p = get_properties(L_CUSTOM_SLOT);
+  if (p && p->_reserved == DT_CAL_CUSTOM && p->_frequency1 > p->_frequency0) { dt_custom_lo = p->_frequency0; dt_custom_hi = p->_frequency1; }
 }
 static void l_kp_press(char c) {
   int n = strlen(L.kp);
@@ -466,10 +487,24 @@ static freq_t l_kp_value(uint32_t unit) {
   }
   return whole * unit + frac;
 }
+static void l_open_band(int b);
 static void l_kp_enter(uint32_t unit) {
-  uint8_t back = L.kp_target ? LV_CHECK : LV_TUNE;
-  if (!L.kp[0]) { l_go(back, 0); return; }       // nothing typed: back unchanged
+  uint8_t back = L.kp_target >= 2 ? LV_BANDS : L.kp_target ? LV_CHECK : LV_TUNE;
+  if (!L.kp[0]) { l_go(back, back == LV_BANDS ? DT_BAND_CUSTOM : 0); return; }   // nothing typed: back unchanged
   freq_t f = l_kp_value(unit);
+  if (L.kp_target >= 2) {                        // the custom range: its start, then its end
+    if (f < 10000 || f > FREQUENCY_MAX) { L.kp_err = f < 10000 ? "Too low: 10 kHz or more" : "Too high for this unit"; L.live = true; return; }
+    if (L.kp_target == 2) { freq_t lo = f; l_kp_open(3); L.kp_lo = lo; return; }
+    if (f < L.kp_lo + 10000) { L.kp_err = "The end must be above the start"; L.live = true; return; }
+    const properties_t *p = get_properties(L_CUSTOM_SLOT);
+    if (p && p->_reserved != DT_CAL_CUSTOM && !L.kp_armed) {
+      L.kp_armed = 1; L.kp_err = "Replaces a calibration. Press again."; L.live = true; return;
+    }
+    l_custom_store(L.kp_lo, f);
+    l_open_band(DT_BAND_CUSTOM);
+    l_go(LV_CHECK, 0);
+    return;
+  }
   if (L.kp_target) {                             // the TARGET: anywhere in the sweep on screen
     if (f < frequency0 || f > frequency1) { L.kp_err = "Outside this band's sweep"; L.live = true; return; }
     dt_target_freq = f;
@@ -601,8 +636,8 @@ static void l_render(void);
 static void l_cal_begin(uint8_t r) {
   L.cal_range = r;
   set_sweep_points(SWEEP_POINTS_MAX);
-  set_sweep_frequency(ST_START, l_cal_ranges[r].lo);
-  set_sweep_frequency(ST_STOP, l_cal_ranges[r].hi);
+  set_sweep_frequency(ST_START, l_cal_lo(r));
+  set_sweep_frequency(ST_STOP, l_cal_hi(r));
   cal_status = 0;
   L.cal_step = L.cal_warn = 0;
   l_go(LV_CAL_STEP, 0);
@@ -613,8 +648,8 @@ static void l_cal_advance(void) {
   if (L.cal_step < 2) { L.cal_step++; L.dirty = true; return; }
   cal_done();
   dt_cal_repair();
-  uint8_t slot = l_cal_ranges[L.cal_range].slot;
-  current_props._reserved = 0;
+  uint8_t slot = L.cal_range < L_CAL_PRESETS ? l_cal_ranges[L.cal_range].slot : L_CUSTOM_SLOT;
+  current_props._reserved = L.cal_range < L_CAL_PRESETS ? 0 : DT_CAL_CUSTOM;
   L.cal_bad = caldata_save(slot) != 0 || !caldata_verify(slot);
   l_go(LV_CAL_DONE, 0);
 }
@@ -748,13 +783,24 @@ static const char *l_menu_value(int i) {
 }
 static const char *l_set_label(int i) { return l_menu[LM_GEN + i]; }
 static const char *l_set_value(int i) { return l_menu_value(LM_GEN + i); }
+// A custom range in MHz, "70.000-70.500"
+static const char *l_custom_text(void) {
+  static char b[24];
+  plot_printf(b, sizeof b, "%u.%03u-%u.%03u", (unsigned)(dt_custom_lo / 1000000), (unsigned)(dt_custom_lo / 1000 % 1000),
+              (unsigned)(dt_custom_hi / 1000000), (unsigned)(dt_custom_hi / 1000 % 1000));
+  return b;
+}
 static const char *l_cal_value(int i) {
   static const char *const span[L_CAL_PRESETS] = {"1.5-31 MHz", "45-475 MHz", "800-1000", "940-1300"};
-  return span[i];
+  return i < L_CAL_PRESETS ? span[i] : dt_custom_hi ? l_custom_text() : "set in BANDS";
 }
 static const char *l_band_label(int i) { return dt_bands[i].name; }
-static const char *l_band_value(int i) { return dt_band_cal_slot(i) >= 0 ? NULL : "NO CAL"; }
-static const char *l_cal_label(int i) { return l_cal_ranges[i].name; }
+static const char *l_band_value(int i) {
+  if (i == DT_BAND_CUSTOM && !dt_custom_hi) return "TYPE A RANGE";
+  if (dt_band_cal_slot(i) < 0) return "NO CAL";
+  return i == DT_BAND_CUSTOM ? l_custom_text() : NULL;
+}
+static const char *l_cal_label(int i) { return i < L_CAL_PRESETS ? l_cal_ranges[i].name : "Custom"; }
 
 // SWR value colour: green to 1.5, yellow to 2, red above
 static pixel_t l_swr_color(float swr) { return swr <= 1.5f ? C_GOOD : swr <= 2.0f ? C_ACCENT : C_BAD; }
@@ -1210,7 +1256,7 @@ static void l_coax_screen(void) {
 
 static void l_cal_step_screen(void) {
   char b[40];
-  l_title("CALIBRATE", l_cal_ranges[L.cal_range].name);
+  l_title("CALIBRATE", l_cal_label(L.cal_range));
   l_fill(0, L_BAR_H, L_W, L_KEYS_Y - L_BAR_H, C_BG);
   plot_printf(b, sizeof b, "Step %d of 3", L.cal_step + 1);
   l_text(8, 26, 0, 1, C_MUTED, C_BG, b);
@@ -1246,7 +1292,7 @@ static void l_cal_done_screen(void) {
     l_lines(8, 70, 1, C_TEXT, 12, "Flash didn't keep the calibration.\nTry again; if it fails again,\nplease open an issue on GitHub.");
   } else {
     l_text(8, 30, 0, 3, C_GOOD, C_BG, "Calibrated");
-    l_text(8, 70, 0, 2, C_TEXT, C_BG, l_cal_ranges[L.cal_range].name);
+    l_text(8, 70, 0, 2, C_TEXT, C_BG, l_cal_label(L.cal_range));
     l_lines(8, 96, 1, C_MUTED, 12, "Every band in this range now\nuses it.");
   }
   l_keys("MENU", "REDO", NULL, "CHECK");
@@ -1270,7 +1316,7 @@ static void l_about_screen(void) {
 }
 
 static void l_keypad_screen(void) {
-  l_title(L.kp_target ? "ENTER TARGET" : "ENTER FREQUENCY", NULL);
+  l_title(L.kp_target == 2 ? "CUSTOM: START" : L.kp_target == 3 ? "CUSTOM: END" : L.kp_target ? "ENTER TARGET" : "ENTER FREQUENCY", NULL);
   if (!l_live) {
     l_fill(0, L_BAR_H, L_W, L_KEYS_Y - L_BAR_H, C_BG);
     for (int i = 0; i < 12; i++) {
@@ -1281,8 +1327,11 @@ static void l_keypad_screen(void) {
     }
   }
   l_textf(L_W - 10, 30, 2, 3, C_TEXT, C_BG, L_W - 20, L.kp);
-  l_textf(8, 68, 0, 1, L.kp_err ? C_WARN : C_MUTED, C_BG, L_W - 16, L.kp_err ? L.kp_err : "Type it, then press kHz or MHz.");
-  l_keys("BACK", L.kp_target ? "RESET" : NULL, "kHz", "MHz");    // RESET: the target back to the MODE's frequency
+  const char *hint = "Type it, then press kHz or MHz.";
+  char from[40];
+  if (L.kp_target == 3) { plot_printf(from, sizeof from, "From %u.%03u MHz. Type the end.", (unsigned)(L.kp_lo / 1000000), (unsigned)(L.kp_lo / 1000 % 1000)); hint = from; }
+  l_textf(8, 68, 0, 1, L.kp_err ? C_WARN : C_MUTED, C_BG, L_W - 16, L.kp_err ? L.kp_err : hint);
+  l_keys("BACK", L.kp_target == 1 ? "RESET" : NULL, "kHz", "MHz");    // RESET: the target back to the MODE's frequency
 }
 
 static void l_render(void) {
@@ -1291,8 +1340,9 @@ static void l_render(void) {
   switch (L.view) {
     case LV_MENU:      l_list("DIPSTICK LITE", LM_MAIN_N, l_menu_label, l_menu_value); l_keys(NULL, "UP", "DOWN", "OPEN"); break;
     case LV_SETTINGS:  l_list("SETTINGS", LM_SET_N, l_set_label, l_set_value); l_keys("MENU", "UP", "DOWN", "OPEN"); break;
-    case LV_BANDS:     l_list("BANDS", DT_BAND_COUNT, l_band_label, l_band_value); l_keys("MENU", "UP", "DOWN", "OPEN"); break;
-    case LV_CAL_SETUP: l_list("CALIBRATE", L_CAL_PRESETS, l_cal_label, l_cal_value); l_keys("MENU", "UP", "DOWN", "START"); break;
+    case LV_BANDS:     l_list("BANDS", DT_BANDS_ALL, l_band_label, l_band_value);
+                       l_keys("MENU", "UP", L.sel == DT_BAND_CUSTOM && dt_custom_hi ? "CHANGE" : "DOWN", "OPEN"); break;
+    case LV_CAL_SETUP: l_list("CALIBRATE", L_CAL_ROWS, l_cal_label, l_cal_value); l_keys("MENU", "UP", "DOWN", "START"); break;
     case LV_CHECK:     l_check_screen(); break;
     case LV_TUNE:      l_tune_screen(); break;
     case LV_CHART:     l_chart_screen(); break;
@@ -1313,7 +1363,7 @@ static void l_render(void) {
 // Input: jog (up/down/push, long push = back), soft keys and taps
 //------------------------------------------------------------------------------
 static int l_list_len(void) {
-  return L.view == LV_MENU ? LM_MAIN_N : L.view == LV_SETTINGS ? LM_SET_N : L.view == LV_BANDS ? DT_BAND_COUNT : L.view == LV_CAL_SETUP ? L_CAL_PRESETS : 0;
+  return L.view == LV_MENU ? LM_MAIN_N : L.view == LV_SETTINGS ? LM_SET_N : L.view == LV_BANDS ? DT_BANDS_ALL : L.view == LV_CAL_SETUP ? L_CAL_ROWS : 0;
 }
 
 static void l_open_check(void) {
@@ -1327,7 +1377,7 @@ static void l_back(void) {
     case LV_TUNE: l_tune_leave(); l_go(LV_MENU, LM_TUNE); break;
     case LV_HF: if (dt_band >= 0) dt_select_band(dt_band); l_go(LV_MENU, LM_HF); break;
     case LV_CAL_STEP: if (dt_band >= 0) dt_select_band(dt_band); l_go(LV_CAL_SETUP, L.cal_range); break;
-    case LV_KEYPAD: l_go(L.kp_target ? LV_CHECK : LV_TUNE, 0); break;   // (Tune Mode keeps running under its number pad)
+    case LV_KEYPAD: l_go(L.kp_target >= 2 ? LV_BANDS : L.kp_target ? LV_CHECK : LV_TUNE, L.kp_target >= 2 ? DT_BAND_CUSTOM : 0); break;   // (Tune Mode keeps running under its number pad)
     case LV_COAX:
       if (L.cx_step == 1 || L.cx_step == 2) { L.cx_step--; L.cx_err = 0; L.dirty = true; break; }
       l_go(LV_MENU, LM_COAX); break;
@@ -1397,8 +1447,12 @@ static void l_select(void) {
         case LM_ABOUT: l_go(LV_ABOUT, 0); break;
       }
       break;
-    case LV_BANDS: l_open_band(L.sel); l_go(LV_CHECK, 0); break;
-    case LV_CAL_SETUP: l_cal_begin(L.sel); break;
+    case LV_BANDS:
+      if (L.sel == DT_BAND_CUSTOM && !dt_custom_hi) { l_kp_open(2); break; }   // nothing typed yet: type it
+      l_open_band(L.sel); l_go(LV_CHECK, 0); break;
+    case LV_CAL_SETUP:
+      if (L.sel == L_CAL_PRESETS && !dt_custom_hi) { l_kp_open(2); break; }
+      l_cal_begin(L.sel); break;
     case LV_CAL_STEP:
       if (L.cal_warn >= 4) { L.cal_step = 0; L.cal_warn = 0; L.dirty = true; }
       else l_cal_measure();
@@ -1463,7 +1517,7 @@ static void l_key(int k) {
   if (n) {                                         // lists: MENU (not on the main menu), UP, DOWN, the action
     if (k == 0) l_back();
     if (k == 1) l_page(-1);
-    if (k == 2) l_page(1);
+    if (k == 2) { if (L.view == LV_BANDS && L.sel == DT_BAND_CUSTOM && dt_custom_hi) l_kp_open(2); else l_page(1); }   // CHANGE
     if (k == 3) l_select();
     return;
   }
@@ -1520,7 +1574,7 @@ static void l_key(int k) {
     case LV_ABOUT: if (k == 0) l_back(); break;
     case LV_KEYPAD:                                 // BACK, RESET (the target only), kHz, MHz
       if (k == 0) l_back();
-      if (k == 1 && L.kp_target) { dt_mode_apply(); l_go(LV_CHECK, 0); }
+      if (k == 1 && L.kp_target == 1) { dt_mode_apply(); l_go(LV_CHECK, 0); }
       if (k == 2) l_kp_enter(1000);
       if (k == 3) l_kp_enter(1000000);
       break;
@@ -1664,9 +1718,10 @@ void dt_ui_enter(void) {
 
 void dt_ui_start(void) {
   dt_itu_apply(l_itu_load());
+  l_custom_load();
   dt_ui_enter();
   int b = (int)(L_CFG_BAND & 0x1F) - 1;
-  if (b >= 0 && b < DT_BAND_COUNT && dt_band_cal_slot(b) >= 0) {
+  if (b >= 0 && b < DT_BANDS_ALL && dt_band_cal_slot(b) >= 0) {
     l_open_band(b);                              // the band is kept either way: Antenna Check opens on it
     if (!(L_CFG_BAND & L_BAND_PWR_MENU)) l_go(LV_CHECK, 0);
   }

@@ -109,7 +109,7 @@
 #else
 // DipStick Lite for the 2.8" NanoVNA-H: landscape, the stock LCD code and fonts
 #define __DT_LITE__
-#define DT_LITE_VERSION "Lite 0.17"
+#define DT_LITE_VERSION "Lite 0.18"
 #define __DT_ONLY__
 #endif
 // Experimental Lite build (make TARGET=F072 SMITH=1): SD card support, which Lite's screens never
@@ -117,7 +117,7 @@
 #if defined(__DT_LITE__) && defined(DT_LITE_SMITH)
 #undef __USE_SD_CARD__
 #undef DT_LITE_VERSION
-#define DT_LITE_VERSION "Lite 0.17-smith"
+#define DT_LITE_VERSION "Lite 0.18-smith"
 #endif
 // Add Z normalization feature
 //#define __VNA_Z_RENORMALIZATION__
@@ -1034,6 +1034,21 @@ typedef struct {
 #else
 #define DT_BAND_COUNT     24
 #endif
+#ifdef __DT_LITE__
+// "Custom range", a band whose edges the user types (DipStick Lite 0.18; the H4 gets it in DT-2.0).
+// The other models build without it, so their files stay as they are.
+#define DT_CUSTOM_RANGE
+#endif
+#ifdef DT_CUSTOM_RANGE
+// The custom range is one more row of dt_bands[], after the presets. dt_band_lo/hi give its
+// edges, and it is swept exactly as typed (a preset is swept with half a band on each side).
+// This index is for RAM only: what is stored uses fixed numbers, so presets added
+// later cannot take its place.
+#define DT_BAND_CUSTOM    DT_BAND_COUNT
+#define DT_BANDS_ALL      (DT_BAND_COUNT + 1)
+#else
+#define DT_BANDS_ALL      DT_BAND_COUNT
+#endif
 // Menu groups (index ranges in dt_bands)
 #define DT_BAND_HF_FIRST    0   // 160m .. 10m
 #define DT_BAND_VU_FIRST   10   // 6m, 2m, 1.25m, 70cm, 33cm, 23cm
@@ -1052,7 +1067,10 @@ enum {
 };
 // ITU regions for band edges and MODE targets (IARU R1 / R2 / R3)
 enum { DT_ITU_R1 = 1, DT_ITU_R2 = 2, DT_ITU_R3 = 3 };
-extern const dt_band_t dt_bands[DT_BAND_COUNT];  // Region 2 base; use dt_band_lo/hi for edges
+extern const dt_band_t dt_bands[DT_BANDS_ALL];   // Region 2 base; use dt_band_lo/hi for edges
+#ifdef DT_CUSTOM_RANGE
+extern freq_t dt_custom_lo, dt_custom_hi;        // the custom range's edges in Hz; hi 0 = none set
+#endif
 extern freq_t dt_target_freq;
 extern int8_t dt_band;
 extern int8_t dt_mode;
@@ -1080,6 +1098,7 @@ void dt_logf(const char *fmt, ...);
 #endif
 #define DT_CAL_IMPORTED 0xD1      // properties._reserved: calibration imported from the stock layout
 #define DT_CAL_STARTER  0xD3      // properties._reserved: built-in starter calibration (another unit's)
+#define DT_CAL_CUSTOM   0xD4      // properties._reserved: DipStick Lite's custom range (its edges, calibrated or not)
 void dt_tune_reset(void);
 int  dt_tune_set(freq_t f);
 void dt_tune_read(float *s, float *r, float *x);
