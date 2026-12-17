@@ -1694,4 +1694,36 @@ DRESULT disk_ioctl(BYTE pdrv, BYTE cmd, void* buff) {
 #endif
   return res;
 }
+#elif defined(DT_LITE_SMITH)
+//*****************************************************
+//* DipStick Lite Smith build: no SD card support
+//*****************************************************
+// A card in the slot starts up in SD mode, where it can answer on the lines it
+// shares with the screen and corrupt what the screen is sent (issue #180: the
+// Smith chart froze only with a card in the slot). With SD support built in,
+// disk_initialize() switches the card to SPI mode at start-up. This does only
+// that part, the way disk_initialize() starts: clocks with the card unselected,
+// then GO_IDLE_STATE (CMD0) with it selected. Unselected again, a card in SPI
+// mode ignores the bus. With no card in the slot, nothing answers and nothing
+// changes.
+void sd_card_to_spi_mode(void) {
+  static const uint8_t cmd0[6] = {0x40, 0, 0, 0, 0, 0x95};  // CMD0(0) and its CRC
+  spi_DropRx();                             // let the screen's last byte go out
+  LCD_CS_HIGH;
+  palSetPad(GPIOB, GPIOB_SD_CS);
+  SPI_BR_SET(LCD_SPI, SPI_BR_DIV256);       // 100-400 kHz while the card starts
+  for (int n = 0; n < 10; n++)              // 80 clocks with the card unselected
+    spi_RxByte();
+  while (SPI_IS_BUSY(LCD_SPI));
+  palClearPad(GPIOB, GPIOB_SD_CS);
+  spi_TxBuffer(cmd0, 6);
+  spi_DropRx();
+  for (int n = 0; n < 10 && (spi_RxByte() & 0x80); n++)  // a card answers in 8 bytes
+    ;
+  while (SPI_IS_BUSY(LCD_SPI));
+  palSetPad(GPIOB, GPIOB_SD_CS);
+  spi_RxByte();                             // one more byte after unselecting it
+  while (SPI_IS_BUSY(LCD_SPI));
+  SPI_BR_SET(LCD_SPI, LCD_SPI_SPEED);
+}
 #endif //__USE_SD_CARD__

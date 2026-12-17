@@ -1485,6 +1485,9 @@ typedef struct {
 #define _BMP32(d)  (((d)>>24)&0xFF), (((d)>>16)&0xFF), (((d)>>8)&0xFF), ((d)&0xFF)
 
 void lcd_init(void);
+#ifdef DT_LITE_SMITH
+void sd_card_to_spi_mode(void);  // lcd.c: a card in the slot is switched to SPI mode, then left alone
+#endif
 void lcd_bulk(int x, int y, int w, int h);
 void lcd_fill(int x, int y, int w, int h);
 
