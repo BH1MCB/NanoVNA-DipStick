@@ -110,11 +110,20 @@ static void dt_fv2_set_lcd(const uint8_t id[3]) {
 }
 #endif
 // Settings entries
-#if defined(DT_FV2)
+#if defined(DT_FV2) && !defined(DT_FV3) && !defined(DT_F1)
+#define DT_FV2_DIMMER   // F V2 Rev.C and Rev.D: brightness and Screen (#166). Not yet the F V3 or the original NanoVNA-F
+#endif
+#if defined(DT_FV2_DIMMER)
 // NanoVNA-F V2: no SD card, no H4 generator chip, firmware goes in through its own
 // U-disk bootloader. Entries past S_COUNT are never listed (their code stays as is);
 // they reuse S_COUNT's number on, so every index stays inside M.items[].
 enum { S_THEME, S_BRIGHT, S_SCREEN, S_JOG, S_TOUCH, S_REF, S_ITU, S_ABOUT, S_COUNT, S_GEN = S_COUNT, S_BACKUP, S_RESTORE, S_DFU };
+#elif defined(DT_FV2)
+// NanoVNA-F V3 and the original NanoVNA-F: no SD card, no H4 generator chip, firmware goes in through its own
+// U-disk bootloader, and the screen has one way up. Entries past S_COUNT are never
+// listed (their code stays as is); they reuse S_COUNT's number on, so every index
+// stays inside M.items[].
+enum { S_THEME, S_JOG, S_TOUCH, S_REF, S_ITU, S_ABOUT, S_COUNT, S_BRIGHT = S_COUNT, S_SCREEN, S_GEN, S_BACKUP, S_RESTORE, S_DFU };
 #elif defined(DT_V2)
 // V2_2: no dimmable backlight, no SD card, no H4 generator chip: those entries
 // sit past S_COUNT, so they are never listed (their code stays as is). They
@@ -432,7 +441,7 @@ static const char *const dt_menu_notes[] = {
   "Results you saved in Antenna Check. Lay one over a live sweep to see what changed.",
   "Step-by-step open, short and load calibration on PORT 1.",
   "The Smith and R + jX charts and Coax Test, for when you want more than SWR.",
-#ifdef DT_FV2
+#ifdef DT_FV2_DIMMER
   "Theme, brightness, screen orientation, jog direction, touch calibration and reference.",
 #else
   "Theme, brightness, screen orientation, jog direction, touch calibration and SD backup.",
@@ -693,7 +702,7 @@ static void dt_build_model(void) {
     M.screen = DT_SCR_LIST; M.title = "SETTINGS";
     M.items[S_THEME].label = "Theme";               M.items[S_THEME].value = dt_themes[M.theme].name;
     M.items[S_BRIGHT].label = "Brightness";         M.items[S_BRIGHT].value = bright;
-#if defined(DT_V2) && !defined(DT_FV2)
+#if defined(DT_V2) && !defined(DT_FV2_DIMMER)
     // The SAA-2N's panel sits the other way round from the H4's: its upright
     // view is the alternative rotation, which the V2 host sets as its default
     M.items[S_SCREEN].label = "Screen";             M.items[S_SCREEN].value = (DT_CFG_FLAGS & DT_FLAG_ROT_ALT) ? "Normal" : "Flipped";
@@ -725,8 +734,10 @@ static void dt_build_model(void) {
            : U.sel == S_REF ? "75 " OHM " for TV coax and 75 " OHM " antennas. Calibrate with the usual 50 " OHM " LOAD."
            : U.sel == S_ITU ? "IARU Region 1 Europe/Africa, 2 Americas, 3 Asia-Pacific. Sets Antenna Check MODE targets and band edges."
            : U.sel == S_TOUCH ? "Use the stylus or a fingernail, not a fingertip. A fingertip gives a rough calibration, and taps then land a little off."
-#if defined(DT_FV2)
+#if defined(DT_FV2_DIMMER)
            : "CHANGE steps through each setting. Screen turns it upside down; Jog swaps left and right keys.";
+#elif defined(DT_FV2)
+           : "CHANGE steps through each setting. Jog direction swaps what the left and right keys do.";
 #elif defined(DT_V2)
            : "CHANGE steps through each setting. Screen: change it if the picture is upside down.";
 #else
@@ -2099,7 +2110,11 @@ static void dt_key(int k) {
 //------------------------------------------------------------------------------
 // Landscape touch coordinates (from the touch calibration) to portrait screen coordinates
 static void dt_touch_to_portrait(int lx, int ly, int *x, int *y) {
-  if (DT_CFG_FLAGS & DT_FLAG_ROT_ALT) { *x = ly; *y = DT_H - 1 - lx; }
+#ifdef DT_FV2_DIMMER
+  if (DT_CFG_FLAGS & DT_FLAG_ROT_ALT) { *x = ly; *y = DT_H - 1 - lx; }     // the F V2's portrait layout is 532 high
+#else
+  if (DT_CFG_FLAGS & DT_FLAG_ROT_ALT) { *x = ly; *y = LCD_WIDTH - 1 - lx; }
+#endif
   else                                { *x = LCD_HEIGHT - 1 - ly; *y = lx; }
 }
 

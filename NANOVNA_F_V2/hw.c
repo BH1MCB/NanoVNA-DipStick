@@ -163,7 +163,11 @@ int hw_clock_init(void) {
 void hw_gpio_init(void) {
   RCC_APB2ENR |= 1 | (1 << 2) | (1 << 3) | (1 << 4) | (1 << 5) | (1 << 6);  /* AFIO, GPIOA-E */
   RCC_AHBENR |= 1 << 8;                                                    /* FSMC */
+#if defined(DT_FV3) || defined(DT_F1)
+  AFIO_MAPR = (AFIO_MAPR & ~(7u << 24)) | (2u << 24);   /* SWD on, JTAG off: frees PB3, PB4 */
+#else
   AFIO_MAPR = (AFIO_MAPR & ~((7u << 24) | (3u << 8))) | (2u << 24);   /* SWD on, JTAG off (PB3/4), TIM2 on PA0-3 */
+#endif
   /* Screen bus: D0-D15, NOE, NWE, NE1, A16 (RS) */
   static const uint8_t pd[] = {0, 1, 4, 5, 7, 8, 9, 10, 11, 14, 15};
   for (unsigned i = 0; i < sizeof pd; i++) pin_mode(GPIOD, pd[i], PM_AF50);
@@ -175,9 +179,20 @@ void hw_gpio_init(void) {
   /* Original NanoVNA-F: the backlight (PA2, dimmed by timer 2 in the stock firmware) is left exactly as
      the bootloader set it. PA10 is the buzzer: kept low. */
   PIN_LO(GPIOA, 10); pin_mode(GPIOA, 10, PM_OUT2);
-#else
-  /* Backlight PA2 on TIM2_CH3 (10 kHz PWM). PA10 is the buzzer: kept low */
+#elif defined(DT_FV3)
+  /* Backlight PA2 on (the stock firmware dims it with a timer; full on here). PA10 is the buzzer: kept low */
   PIN_LO(GPIOA, 10); pin_mode(GPIOA, 10, PM_OUT2);
+  PIN_HI(GPIOA, 2); pin_mode(GPIOA, 2, PM_OUT2);
+#else
+  /* Backlight PA2 on TIM2_CH3 (10 kHz PWM). */
+#ifdef DT_FV2_REVC
+  /* Rev.C: PA10 is the buzzer (seen on a real Rev.C, #166): kept low */
+  PIN_LO(GPIOA, 10); pin_mode(GPIOA, 10, PM_OUT2);
+#else
+  /* Rev.D: PA10 stays on as in V0.17 and earlier, until a Rev.D shows whether it is the buzzer or the
+     backlight. Held steady it makes no sound, and if it is the backlight the screen stays lit. */
+  PIN_HI(GPIOA, 10); pin_mode(GPIOA, 10, PM_OUT50);
+#endif
   RCC_APB1ENR |= 1u;
   pin_mode(GPIOA, 2, PM_AF50);
   TIM2_CR1 = 0;
@@ -291,6 +306,7 @@ void lcd_init(void) {
   delay_ms(10);
 }
 
+#if !defined(DT_FV3) && !defined(DT_F1)
 void lcd_brightness(int pct) {
 #ifdef DT_F1
   (void)pct;
@@ -304,6 +320,7 @@ void lcd_brightness(int pct) {
 void lcd_set_orient(int flipped) {
   lcd_reg(0x3600, flipped ? 0xC0 : 0x00);
 }
+#endif
 
 static void lcd_window(int x, int y, int w, int h) {
   int x1 = x + w - 1, y1 = y + h - 1;
