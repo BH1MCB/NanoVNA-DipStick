@@ -1023,6 +1023,24 @@ int main(int argc, char **argv) {
     cab_end = 1; L.cx_step = 0;
     attached = PART_ANTENNA; l_go(LV_MENU, 0);
   }
+  printf("14. A number that becomes HIGH leaves nothing of the number behind (issue #210)\n");
+  {
+    // "HIGH" is drawn in the big font, which is shorter than the huge digits it replaces: the lower
+    // half of the old number stayed on screen under the word until the next full redraw
+    attached = PART_ANTENNA; res[0].fr = 14.19e6; res[0].rr = 55; res[0].q = 12;
+    L.view = LV_BANDS; L.sel = 5; push(); loop_once(); loop_once();
+    expect("Antenna Check on 20m, reading a number", L.view == LV_CHECK && L.have);
+    res[0].rr = 2000; live_check("Antenna Check, the number becomes HIGH");
+    res[0].rr = 55;   live_check("Antenna Check, HIGH becomes a number");
+    long_push(); L.sel = LM_TUNE; push(); loop_once(); loop_once();
+    expect("Tune Mode, reading a number", L.view == LV_TUNE && L.tune_swr > 0 && L.tune_swr < 10.0f);
+    res[0].rr = 2000; live_check("Tune Mode, the number becomes HIGH");
+    expect("the reading is 10 or more", !(L.tune_swr < 10.0f));
+    res[0].rr = 55;   live_check("Tune Mode, HIGH becomes a number");
+    attached = PART_NOTHING; live_check("Tune Mode, nothing connected");
+    attached = PART_ANTENNA; live_check("Tune Mode, the antenna is back");
+    long_push();
+  }
   fails += golden_finish(argc, argv);
   printf("\n%s: %d failure(s)\n", fails ? "FAILED" : "ALL PASSED", fails);
   return fails != 0;
