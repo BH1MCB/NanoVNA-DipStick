@@ -1035,7 +1035,7 @@ int main(int argc, char **argv) {
     slot_used[3] = false; attached = PART_ANTENNA;
     l_go(LV_MENU, 0); L.sel = LM_CAL; push(); jog(1); jog(1); jog(1);
     expect("ADS-B is the fourth range", L.view == LV_CAL_SETUP && L.sel == 3); screen("adsb_cal_setup");
-    push(); expect("ADS-B cal sweeps 940-1120 MHz", frequency0 == 940000000U && frequency1 == 1120000000U);
+    push(); expect("ADS-B/23cm cal sweeps 940-1300 MHz", frequency0 == 940000000U && frequency1 == 1300000000U);
     attached = PART_OPEN; keyl("MEASURE"); attached = PART_SHORT; keyl("MEASURE"); attached = PART_LOAD; keyl("MEASURE");
     expect("saved to slot 3", L.view == LV_CAL_DONE && !L.cal_bad && slot_used[3]);
     attached = PART_ANTENNA; l_open_band(25); l_go(LV_CHECK, 0); loop_once(); loop_once();
@@ -1190,6 +1190,13 @@ int main(int argc, char **argv) {
     expect("a port closed before the pause does not end it", PAUSED());
     sim_cmd_resume(); loop_once();
     attached = PART_ANTENNA; l_go(LV_MENU, 0);
+  }
+  printf("17. Every band in the list has a calibration range that covers it (issue #281: 23cm)\n");
+  for (int i = 0; i < DT_BAND_COUNT; i++) {
+    bool in = false;
+    for (int r = 0; r < L_CAL_PRESETS; r++) in |= l_cal_ranges[r].lo <= dt_bands[i].lo && dt_bands[i].hi <= l_cal_ranges[r].hi;
+    char m[96]; snprintf(m, sizeof m, "%s is inside a calibration range", dt_bands[i].name);
+    expect(m, in);
   }
   { char m[128]; snprintf(m, sizeof m, "every character drawn is in its font (missing: \"%s\")", l_missing_ch);
     expect(m, l_missing == 0); }
