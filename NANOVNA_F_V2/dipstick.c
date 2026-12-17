@@ -166,6 +166,10 @@ static config_t config = {FV2_MAGIC, {0}, 70, 0, 0, 0, {0}, 0};
 #define cal_data         current_props._cal_data
 
 static float measured[2][SWEEP_POINTS_MAX][2];
+// As main.c: true from a completed sweep until what is swept changes, so the DT screens
+// (dt_ui_draw) never analyse the previous range's data as the new one's.
+// set_sweep_frequency() and load_properties() always clear it, set_sweep_points() when the count changes.
+static bool dt_sweep_fresh;
 static struct { bool enabled; int type; } trace[TRACES_MAX];
 static int ui_mode = UI_NORMAL;
 static uint16_t operation_requested, redraw_request, last_button;
@@ -206,6 +210,7 @@ static int load_properties(int id) {
   const properties_t *p = get_properties(id);
   if (!p) return -1;
   current_props = *p;
+  dt_sweep_fresh = false;
   return 0;
 }
 static int dt_import_old_cal(void) { return 0; }    // nothing from another firmware to bring in
@@ -254,11 +259,13 @@ static freq_t get_sweep_frequency(int t) {
 static void set_sweep_points(int n) {
   if (n < SWEEP_POINTS_MIN) n = SWEEP_POINTS_MIN;
   if (n > SWEEP_POINTS_MAX) n = SWEEP_POINTS_MAX;
+  if (n != sweep_points) dt_sweep_fresh = false;
   sweep_points = (uint16_t)n;
 }
 static void set_sweep_frequency(int t, freq_t f) {
   if (f < FREQUENCY_MIN) f = FREQUENCY_MIN;
   if (f > FREQUENCY_MAX) f = FREQUENCY_MAX;
+  dt_sweep_fresh = false;
   if (t == ST_CW) { frequency0 = frequency1 = f; return; }
   if (t == ST_START) { frequency0 = f; if (frequency1 < f) frequency1 = f; }
   else { frequency1 = f; if (frequency0 > f) frequency0 = f; }
@@ -709,6 +716,7 @@ int main(void) {
     wdt_feed();
     bool live = U.view == V_CHECK || U.view == V_CHART || U.view == V_TUNE;
     bool completed = live ? sweep(true) : false;
+    if (completed) dt_sweep_fresh = true;  // before dt_ui_input(), which may change what is swept
     if (!live) chThdSleepMilliseconds(10);
     input_poll();
     dt_ui_input();
