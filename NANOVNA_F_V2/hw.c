@@ -276,8 +276,8 @@ void hw_gpio_init(void) {
 #define AFIO_EXTICR2 REG(0x4001000C)
 #define AFIO_EXTICR3 REG(0x40010010)
 #define NVIC_ISER0 REG(0xE000E100)
-#define ENC_QUEUE 2                           /* clicks that may wait, as in the DT_F1 test 6 build (issue #53):
-                                                 the screen stops within a fraction of a second of the knob */
+#define ENC_QUEUE 1                           /* clicks that may wait, as in the DT_F1 test 7 build: with 2, as in
+                                                 test 6, owners still saw two steps after they stopped (issue #52) */
 static volatile int8_t enc_steps;
 static uint8_t enc_prev = 3;
 static int8_t enc_acc;

@@ -11,12 +11,12 @@ which also targets this unit. This one was written for hardware 3.2 only: the ro
 screen register sets, and coverage to 1.5 GHz. Setting `DEEPVNA=1` changes nothing in any other
 build: the F V2, Rev.C, F V3 and NanoVNA-F files build byte for byte as without it.
 
-**Status: V0.2.1, on DipStick's F V2 V0.17 code (full-height screen, typed TARGET, SWR Chart on
+**Status: V0.2.2, on DipStick's F V2 V0.17 code (full-height screen, typed TARGET, SWR Chart on
 the main menu, ADS-B bands).** V0.1.2 ran on one real unit (screen ID LCD000700): boots with the
 ports at the top, touch and knob work, calibration saves, the battery gauge reads right, and HF,
 VHF and UHF measure as expected. V0.2 adds the newer DipStick screens and corrects the sample
 rate to 48 kHz (the crystal is 12.288 MHz, not 12 MHz); V0.2.1 lets at most two knob clicks wait,
-as the DT_F1 test 6 build does. These have run in the emulator, not yet on the unit. Other screen panels (IDs other than 00 07 00) have not been tried.
+as the DT_F1 test 6 build does, and V0.2.2 at most one, as test 7 does (owners saw two steps carry on). These have run in the emulator, not yet on the unit. Other screen panels (IDs other than 00 07 00) have not been tried.
 
 It was written from the published NanoVNA-F source
 (flyoob/NanoVNA-F, GPL) and from what Deepelec's stock firmware 1.0.5 sends to the chips,
@@ -44,7 +44,7 @@ The DeepVNA's built-in updater is never touched, so you can always go back.
 `DeepVNA_101_APP_v1.0.5_for_HW3.2` from Deepelec's download (update.bin, HZKS1212.hz,
 HZKT1212.hz, callsign.txt). That folder is your way back.
 
-1. Rename `DeepVNA-101_DipStick-V0.2.1.bin` to **`update.bin`** (check that it doesn't become
+1. Rename `DeepVNA-101_DipStick-V0.2.2.bin` to **`update.bin`** (check that it doesn't become
    `update.bin.bin`).
 2. Switch the DeepVNA **off**. Hold the **knob pressed in**, switch on, with the USB cable plugged
    into the computer. A drive appears on the computer.
@@ -97,6 +97,6 @@ USB, PORT 2 (S21), the buzzer, the clock (RTC), and the stock firmware's fonts a
 
 ## Building
 
-    make DEEPVNA=1      -> build/DeepVNA-101_DipStick-V0.2.1.bin
+    make DEEPVNA=1      -> build/DeepVNA-101_DipStick-V0.2.2.bin
 
 GPL v3 or later, same as NanoVNA-D.
