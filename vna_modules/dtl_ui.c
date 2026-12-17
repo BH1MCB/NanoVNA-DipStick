@@ -1341,6 +1341,11 @@ static void l_render(void) {
     case LV_MENU:      l_list("DIPSTICK LITE", LM_MAIN_N, l_menu_label, l_menu_value); l_keys(NULL, "UP", "DOWN", "OPEN"); break;
     case LV_SETTINGS:  l_list("SETTINGS", LM_SET_N, l_set_label, l_set_value); l_keys("MENU", "UP", "DOWN", "OPEN"); break;
     case LV_BANDS:     l_list("BANDS", DT_BANDS_ALL, l_band_label, l_band_value);
+                       if (L.sel == DT_BAND_CUSTOM && dt_custom_hi) {   // CHANGE is easy to miss: say what it does, in place of MORE ABOVE
+                         int sy = L_BAR_H + L_ROWS * L_ROW_H;
+                         l_fill(0, sy, L_W, L_KEYS_Y - sy, C_BG);
+                         l_text(12, sy + 6, 0, 1, C_ACCENT, C_BG, "CHANGE types a new range.");
+                       }
                        l_keys("MENU", "UP", L.sel == DT_BAND_CUSTOM && dt_custom_hi ? "CHANGE" : "DOWN", "OPEN"); break;
     case LV_CAL_SETUP: l_list("CALIBRATE", L_CAL_ROWS, l_cal_label, l_cal_value); l_keys("MENU", "UP", "DOWN", "START"); break;
     case LV_CHECK:     l_check_screen(); break;

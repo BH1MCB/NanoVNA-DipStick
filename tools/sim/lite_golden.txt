@@ -51,5 +51,5 @@
 51_custom_end_low 735b39f8e8628429
 52_custom_check 78cacc0439341e25
 53_custom_cal_setup 4bb43d3b4a8cf7de
-54_custom_bands_set d2ff5321dcc86040
+54_custom_bands_set 5f5b55f3c3207225
 55_custom_replace 14f3aa1641cfaaa6

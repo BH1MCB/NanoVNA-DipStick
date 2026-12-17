@@ -1243,6 +1243,7 @@ int main(int argc, char **argv) {
     l_open_band(11); expect("2m keeps the VHF/UHF one", dt_band_cal_slot(11) == 1);
     // the same range typed again keeps its calibration; CHANGE on the Custom row types a new one
     l_go(LV_BANDS, DT_BAND_CUSTOM); screen("custom_bands_set");
+    expect("the strip says what CHANGE does", !strcmp(sim_keys[2], "CHANGE"));
     keyl("CHANGE"); expect("CHANGE asks for the start", L.view == LV_KEYPAD && L.kp_target == 2);
     l_kp_press('7'); l_kp_press('0'); keyl("MHz"); l_kp_press('7'); l_kp_press('0'); l_kp_press('.'); l_kp_press('5'); keyl("MHz");
     expect("the same range keeps its calibration", (slots[L_CUSTOM_SLOT]._cal_status & CALSTAT_APPLY) && dt_band_cal_slot(DT_BAND_CUSTOM) == L_CUSTOM_SLOT);
