@@ -118,12 +118,36 @@ echo   Step 1 of 2: backing up what is on the H now to %BACKUP%
 echo   This takes a few seconds. If it is still here after a minute, nothing
 echo   has been changed yet: close this window and see README.txt, under
 echo   "If the install stops partway".
+rem An earlier try that stopped partway can leave the H's update mode in the
+rem middle of a command ("dfuDNBUSY", issue #305). dfu-util 0.11 does not wait
+rem for that, so its next request is refused (LIBUSB_ERROR_PIPE). Each start of
+rem dfu-util asks the H's status, which can move it on, so the backup, which
+rem only reads, is tried up to 3 times. If it stays stuck, only switching the
+rem H off clears it.
+set "BTRY=0"
+:backup_try
+set /a BTRY+=1
+if exist "%BACKUP%" del "%BACKUP%" >nul 2>&1
 dfu-util.exe -d 0483:df11 -a 0 -s 0x08000000:131072 -U "%BACKUP%" > "%TEMP%\dipstick_backup.txt" 2>&1
 set "BSIZE=0"
 if exist "%BACKUP%" for %%A in ("%BACKUP%") do set "BSIZE=%%~zA"
+set "BSTUCK="
+findstr /c:"dfuDNBUSY" /c:"LIBUSB_ERROR_PIPE" "%TEMP%\dipstick_backup.txt" >nul 2>&1 && set "BSTUCK=1"
+if not "%BSIZE%"=="131072" if defined BSTUCK if %BTRY% lss 3 (
+  echo   The H is still busy from an earlier try. Trying again...
+  >nul ping -n 3 127.0.0.1
+  goto :backup_try
+)
 if not "%BSIZE%"=="131072" (
+  if exist "%BACKUP%" del "%BACKUP%" >nul 2>&1
   echo.
   echo   The backup did not complete, so nothing was installed. Your H is unchanged.
+  if defined BSTUCK (
+    echo   The H's update mode is stuck from an earlier try that stopped
+    echo   partway. Only switching it off clears that: switch the H off, take
+    echo   the cable out and wait 10 seconds. Then put it back in update mode
+    echo   and run install.bat again.
+  )
   echo   What dfu-util said:
   type "%TEMP%\dipstick_backup.txt"
   goto :help

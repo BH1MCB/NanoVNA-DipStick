@@ -44,6 +44,33 @@ echo   Put the H in update mode: switch it off, hold the jog button in,
 echo   switch it on, and plug it in.
 echo.
 pause
+rem An earlier try that stopped partway can leave the H's update mode in the
+rem middle of a command ("dfuDNBUSY", issue #305), and dfu-util 0.11 then fails
+rem at once. Reading 4 bytes first, up to 3 times, moves it on if it can be.
+rem It changes nothing on the H.
+set "PTRY=0"
+set "PSTUCK="
+:probe
+set /a PTRY+=1
+set "PSIZE=0"
+if exist "%TEMP%\dipstick_probe.bin" del "%TEMP%\dipstick_probe.bin" >nul 2>&1
+dfu-util.exe -d 0483:df11 -a 0 -s 0x08000000:4 -U "%TEMP%\dipstick_probe.bin" > "%TEMP%\dipstick_probe.txt" 2>&1
+if exist "%TEMP%\dipstick_probe.bin" for %%A in ("%TEMP%\dipstick_probe.bin") do set "PSIZE=%%~zA"
+set "PSTUCK="
+findstr /c:"dfuDNBUSY" /c:"LIBUSB_ERROR_PIPE" "%TEMP%\dipstick_probe.txt" >nul 2>&1 && set "PSTUCK=1"
+if not "%PSIZE%"=="4" if defined PSTUCK if %PTRY% lss 3 (
+  echo   The H is still busy from an earlier try. Trying again...
+  >nul ping -n 3 127.0.0.1
+  goto :probe
+)
+if not "%PSIZE%"=="4" if defined PSTUCK (
+  echo.
+  echo   The H's update mode is stuck from an earlier try that stopped
+  echo   partway. Only switching it off clears that: switch the H off, take
+  echo   the cable out and wait 10 seconds. Then put it back in update mode
+  echo   and run restore.bat again.
+  goto :end
+)
 echo   Don't unplug the H until this says it is done. It takes up to a minute;
 echo   the dots show it is still working.
 call :flash "%BACKUP%" "%TEMP%\dipstick_restore.txt"
