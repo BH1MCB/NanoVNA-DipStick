@@ -298,6 +298,13 @@ static void apply_error_term(float d[2], float c[3][2]) {
   d[0] = (mr * er + mi * ei) / sq;
   d[1] = (mi * er - mr * ei) / sq;
 }
+#if defined(DT_FV2) && !defined(DT_FV2_REVC) && !defined(DT_FV3) && !defined(DT_F1)
+// Rev.D with screen 00 80 00 (issue #192): two owners see what Rev.C boards showed before their
+// fix (#116), Cable Check reading 0.00 m while it still tells an open end from a short. The Rev.D
+// this file was written on has screen 00 40 00 and reads correctly, so the phase is turned back
+// for screen 00 80 00 only, set at start-up. A test: confirmed when an open jumper reads -j.
+static bool revd_mirror;
+#endif
 // A calibrated S11 from a measured one, for the screen's sweep and for the USB console's scan alike
 static void apply_cal(float d[2], float c[3][2]) {
   apply_error_term(d, c);
@@ -308,6 +315,8 @@ static void apply_cal(float d[2], float c[3][2]) {
   // gives the mirror image of the true reflection: turn it back here. Raw and saved calibration
   // data are left as they are, so calibrations taken with earlier builds stay good.
   d[1] = -d[1];
+#elif defined(DT_FV2) && !defined(DT_FV3) && !defined(DT_F1)
+  if (revd_mirror) d[1] = -d[1];          // Rev.D with screen 00 80 00: as Rev.C above (#192)
 #endif
 }
 #if !defined(DT_FV3) && !defined(DT_F1)    // the F V3's own source switch-over is left for an F V3 owner to confirm
@@ -742,6 +751,9 @@ int main(void) {
 #endif
   lcd_init();
   dt_fv2_set_lcd(lcd_id);
+#if defined(DT_FV2) && !defined(DT_FV2_REVC) && !defined(DT_FV3) && !defined(DT_F1)
+  revd_mirror = lcd_id[0] == 0x00 && lcd_id[1] == 0x80 && lcd_id[2] == 0x00;
+#endif
   time_init();
   bat_init();
   touch_init();
