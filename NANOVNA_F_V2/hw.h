@@ -94,6 +94,10 @@ void backlight_set(int pct);     /* 0..100 */
 void encoder_init(void);         /* rotary encoder on PC7 / PC9 (interrupt), push on PC8 */
 #endif
 void bat_init(void);
+#ifdef DT_F1
+extern uint16_t bat_sw_mv[2];   /* original NanoVNA-F: the battery pin in mV with PA15 low, and with PA15 high */
+int  hw_f1_is_32(void);         /* original NanoVNA-F: 1 on hardware 3.2 */
+#endif
 int  bat_pin_mv(void);           /* voltage at PC0 in mV */
 char *fmt_int(char *b, int32_t v);
 char *fmt_fix(char *b, int32_t v, int dec);   /* v is the value x 10^dec */
