@@ -199,9 +199,11 @@ echo   If it stopped partway, try one of these:
 echo     - Plug the H in through a USB hub and run install.bat again. Some
 echo       newer computers find the H but then lose the transfer partway,
 echo       and a hub between the computer and the H usually fixes that.
-echo     - Or use the DipStick web installer by VU22DX: https://ds.vu22dx.com
-echo       It runs in Chrome or Edge. It is not part of DipStick, but it
-echo       installs the same release files.
+echo     - Or install from your browser, in Chrome or Edge, at
+echo       https://nanovna-dipstick.com - made by RaveOfTheWaves of the
+echo       DipStick team and still in beta. It backs up the H first.
+echo       VU22DX's web installer at https://ds.vu22dx.com works too. It is
+echo       not part of DipStick, but it installs the same release files.
 echo.
 echo   Need help? Open an issue at
 echo     https://github.com/HamRadioDude/NanoVNA-DipStick/issues

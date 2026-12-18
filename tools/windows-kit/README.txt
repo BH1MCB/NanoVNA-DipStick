@@ -41,11 +41,15 @@ did not finish. That does not harm the H: it can normally be flashed again.
 2. Plug it in through a USB hub and run install.bat again. ST, which makes
    the H's processor, lists this as a known problem with some newer
    computers, and a hub between the computer and the H is its fix.
-3. Or use the DipStick web installer by VU22DX: https://ds.vu22dx.com
-   It is not part of DipStick, but it installs the same release files. It
-   runs in Chrome or Edge, needs the same driver as this kit, and has worked
-   where this kit stopped. It also works if your antivirus removed
-   dfu-util.exe from this folder.
+3. Or install from your browser at https://nanovna-dipstick.com, made by
+   RaveOfTheWaves of the DipStick team and still in beta. It backs up the
+   H first, then installs the same release files. It runs in Chrome or Edge
+   and needs the same driver as this kit.
+   VU22DX's web installer at https://ds.vu22dx.com works too. It is not part
+   of DipStick, but it installs the same release files, and it has worked
+   where this kit stopped.
+   Either one also works if your antivirus removed dfu-util.exe from this
+   folder.
 What dfu-util said is in %TEMP%\dipstick_backup.txt and
 %TEMP%\dipstick_flash.txt: paste it into your issue if you need help.
 
