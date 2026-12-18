@@ -298,6 +298,18 @@ static void apply_error_term(float d[2], float c[3][2]) {
   d[0] = (mr * er + mi * ei) / sq;
   d[1] = (mi * er - mr * ei) / sq;
 }
+// A calibrated S11 from a measured one, for the screen's sweep and for the USB console's scan alike
+static void apply_cal(float d[2], float c[3][2]) {
+  apply_error_term(d, c);
+#if defined(DT_FV2_REVC) && !defined(DT_F1)
+  // Rev.C: the raw reading comes out with its phase mirrored (issue #116: an open stub read
+  // inductive, the Smith trace turned the wrong way, Cable Check read 0.00 m). The three
+  // calibration parts are all on the real axis, so a calibration taken from mirrored readings
+  // gives the mirror image of the true reflection: turn it back here. Raw and saved calibration
+  // data are left as they are, so calibrations taken with earlier builds stay good.
+  d[1] = -d[1];
+#endif
+}
 #if !defined(DT_FV3) && !defined(DT_F1)    // the F V3's own source switch-over is left for an F V3 owner to confirm
 #define CAL_SPLIT_HZ RF_LF_LIMIT
 #endif
@@ -342,15 +354,7 @@ static bool sweep(bool break_on_operation) {
       if (same_grid) memcpy(c, (float[3][2]){{cal_data[0][i][0], cal_data[0][i][1]}, {cal_data[1][i][0], cal_data[1][i][1]},
                                              {cal_data[2][i][0], cal_data[2][i][1]}}, sizeof c);
       else cal_interpolate(f, c);
-      apply_error_term(d, c);
-#if defined(DT_FV2_REVC) && !defined(DT_F1)
-      // Rev.C: the raw reading comes out with its phase mirrored (issue #116: an open stub read
-      // inductive, the Smith trace turned the wrong way, Cable Check read 0.00 m). The three
-      // calibration parts are all on the real axis, so a calibration taken from mirrored readings
-      // gives the mirror image of the true reflection: turn it back here. Raw and saved calibration
-      // data are left as they are, so calibrations taken with earlier builds stay good.
-      d[1] = -d[1];
-#endif
+      apply_cal(d, c);
     }
     measured[0][i][0] = d[0]; measured[0][i][1] = d[1];
     if ((i & 15) == 0) (void)now_ms();
@@ -657,7 +661,7 @@ static int sh_measure(uint32_t hz, int mask, float s11[2], float s21[2]) {
     if ((cal_status & CALSTAT_APPLY) && hz >= cal_frequency0 && hz <= cal_frequency1) {
       float c[3][2];
       cal_interpolate(hz, c);
-      apply_error_term(s11, c);
+      apply_cal(s11, c);
     }
   }
   if (mask & 4) { s21[0] = 0; s21[1] = 0; }
