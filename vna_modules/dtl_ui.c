@@ -879,7 +879,10 @@ static void l_check_screen(void) {
   pixel_t ac = C_MUTED;
   b[0] = 0;
   if (!l_cal_ok()) { strcpy(b, "NOT CALIBRATED"); ac = C_WARN; }
-  else if (ok && !(L.res.flags & 0x20)) {
+  // A "dip" whose best SWR is still HIGH (10 or more) is only the lowest noisy point of an
+  // antenna that matches nowhere in the sweep: no length advice from it, it would wander
+  // between ON TARGET and LENGTHEN or SHORTEN from sweep to sweep
+  else if (ok && !(L.res.flags & 0x20) && L.res.swr < 10.0f) {
     float ratio = (float)L.res.f_dip / (float)target;
     float pct = (ratio < 1.0f ? 1.0f - ratio : ratio - 1.0f) * 100.0f;
     if (L.res.flags & 0x01)      strcpy(b, "SHORTEN");
@@ -888,7 +891,7 @@ static void l_check_screen(void) {
     else plot_printf(b, sizeof b, "%s %.1f%%", ratio < 1.0f ? "SHORTEN" : "LENGTHEN", ARG_F(pct));
     ac = pct < 0.3f && !(L.res.flags & 0x03) ? C_GOOD : C_ACCENT;
     if (L.res.flags & 0x03) sub = "The dip is outside the sweep.";
-  } else if (ok) { strcpy(b, "NO DIP"); sub = "Dummy load, lossy coax or broadband."; }
+  } else if (ok) { strcpy(b, "NO DIP"); sub = L.res.flags & 0x20 ? "Dummy load, lossy coax or broadband." : "Best SWR is 10 or more: no match here."; }
   l_textf(8, y, 0, 2, ac, C_BG, L_W - 16, b);
   l_textf(8, y + 24, 0, 1, C_MUTED, C_BG, L_W - 16, sub);
   // SWR across the band, 1:1 to 3:1, with the target marked
