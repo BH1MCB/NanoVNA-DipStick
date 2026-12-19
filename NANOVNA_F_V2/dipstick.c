@@ -34,7 +34,11 @@ typedef uint32_t freq_t;
 typedef uint32_t systime_t;
 #define SWEEP_POINTS_MAX 201
 #define SWEEP_POINTS_MIN 21
-#define SAVEAREA_MAX 5
+#if defined(DT_FV2) && !defined(DT_FV2_REVC) && !defined(DT_FV3) && !defined(DT_F1)
+#define SAVEAREA_MAX 6                      // Rev.D: its second flash bank has the room. The sixth slot is Everything's
+#else
+#define SAVEAREA_MAX 5                      // Rev.C and the V3: the stock firmware's settings start right after slot 4
+#endif
 #define TRACES_MAX 4
 #define LCD_WIDTH 480                       // the layout grid on its side: touch_position() answers in this
 #define LCD_HEIGHT 320
@@ -216,6 +220,9 @@ static int caldata_save(int id) {
   current_props.magic = FV2_MAGIC;
   current_props.checksum = checksum(&current_props, offsetof(properties_t, checksum));
   return flash2_erase(SLOT_ADDR(id), 0x2000) && flash2_write(SLOT_ADDR(id), &current_props, sizeof current_props) ? 0 : -1;
+}
+static void caldata_clear(int id) {                 // CLEAR in Calibrate, and a whole range replacing what is inside it
+  if (id >= 0 && id < SAVEAREA_MAX) flash2_erase(SLOT_ADDR(id), 0x2000);
 }
 static int load_properties(int id) {
   const properties_t *p = get_properties(id);

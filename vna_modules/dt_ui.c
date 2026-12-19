@@ -173,9 +173,23 @@ static const dt_calrange_t dt_cal_ranges[] = {
 #else
   {"1-3 GHz",   "1\x83" "3 GHz",       1000000000U, 3000000000U, 3},   // 23cm, ADS-B, 2.4 GHz
 #endif
+#ifdef DT_CAL_EVERYTHING
+  // A port with room for a sixth slot (the F V2 Rev.D): the rough calibration over 1.5 to 1000 MHz, as on
+  // the H4. Slots 0 to 4 stay where they were, so calibrations made before are still good.
+  {"EVERYTHING", "1.5\x83" "1000 MHz", 1500000, 1000000000, 5},
+#endif
 };
+#ifdef DT_CAL_EVERYTHING
+#define DT_CAL_PRESETS 5
+#define DT_CAL_WIDE    4                       // the accurate ranges, HF ALL to 1-3 GHz
+#define DT_CAL_SEL_BAND DT_CAL_PRESETS         // the This band only row in Calibrate
+#define DT_CAL_EXACT(range) ((range) >= DT_CAL_WIDE)
+#define DT_CAL_BAND_SLOT 4                     // "This band only" keeps its slot; Everything has slot 5
+_Static_assert(SAVEAREA_MAX == 6, "Everything on a port needs a sixth slot");
+#else
 #define DT_CAL_PRESETS 4
 #define DT_CAL_BAND_SLOT (SAVEAREA_MAX - 1)   // "This band only" (5 slots on the SAA-2N)
+#endif
 #elif defined(DT_CAL_EVERYTHING)
   // DT-2.0: one rough calibration for the whole of 1.5 to 1000 MHz. dt_find_cal_slot() takes the narrowest
   // calibration that covers a range, so this one is used only where none of the others reaches:
@@ -1855,7 +1869,9 @@ static void dt_cal_clear(void) {
   if (!U.clr_armed) { U.clr_armed = 1; return; }
   U.clr_armed = 0;
   caldata_clear(sl);
+#ifndef DT_V2                                      // the ports have no starter calibrations
   dt_install_starters();
+#endif
   if (dt_band >= 0) dt_select_band(dt_band);       // what was in use may be the one just removed
   else { int any = dt_any_cal_slot(); if (any >= 0) load_properties(any); else cal_status &= ~CALSTAT_APPLY; }
   U.have = false;

@@ -6,6 +6,10 @@
 #pragma once
 #include "dt_gfx.h"
 
+// The F V2 Rev.D from V0.19: Everything, in a sixth calibration slot that only this board has room for.
+#if defined(DT_FV2) && !defined(DT_FV2_REVC) && !defined(DT_FV3) && !defined(DT_F1)
+#define DT_CAL_EVERYTHING     // Rev.D only: it has the room for a sixth calibration slot
+#endif
 // DipStick 2.0 features that are on the H4 only so far. The ports (DT_V2: the NanoVNA-F V2, V3,
 // NanoVNA-F and V2_2 builds) are built without them, so their files stay as they are until each
 // has been tried on its own hardware.

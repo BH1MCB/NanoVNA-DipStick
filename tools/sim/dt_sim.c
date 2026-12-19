@@ -20,7 +20,11 @@ typedef uint32_t freq_t;
 typedef uint32_t systime_t;
 #define SWEEP_POINTS_MAX 201
 #ifdef DT_V2
+#if defined(DT_FV2) && !defined(DT_FV2_REVC) && !defined(DT_FV3) && !defined(DT_F1)
+#define SAVEAREA_MAX 6        // the F V2 Rev.D: a sixth slot, for Everything (as NANOVNA_F_V2/dipstick.c)
+#else
 #define SAVEAREA_MAX 5        // the NanoVNA V2_2 port's slots
+#endif
 #else
 #define SAVEAREA_MAX 7
 #endif
@@ -605,7 +609,11 @@ static int dt_sim_v2(void) {
   expect("no spike repair (the V2 stores raw readings)", dt_cal_repair() == 0);
 
   dt_go(V_CAL_SETUP, 0); dt_build_model(); shot("v2_cal_setup");
+#ifdef DT_CAL_EVERYTHING
+  expect("four ranges, the fourth 1 to 3 GHz, then Everything", M.n_items == 5 && !strcmp(M.items[3].label, "1 to 3 GHz") && !strcmp(M.items[4].label, "Everything"));
+#else
   expect("four ranges, the fourth 1 to 3 GHz", M.n_items == 4 && !strcmp(M.items[3].label, "1 to 3 GHz"));
+#endif
   dt_go(V_CAL_SETUP, 3); dt_select();
   expect("sweep set to 1-3 GHz, 201 points", frequency0 == 1000000000U && frequency1 == 3000000000U && sweep_points == 201);
   attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push();
@@ -798,7 +806,11 @@ static int dt_sim_fv2(void) {
 
   printf("Calibrate\n");
   dt_go(V_CAL_SETUP, 0); dt_build_model();
+#ifdef DT_CAL_EVERYTHING
+  expect("four ranges, the fourth 1 to 3 GHz, then Everything", M.n_items == 5 && !strcmp(M.items[3].label, "1 to 3 GHz") && !strcmp(M.items[4].label, "Everything"));
+#else
   expect("four ranges, the fourth 1 to 3 GHz", M.n_items == 4 && !strcmp(M.items[3].label, "1 to 3 GHz"));
+#endif
   snap("fv2_cal_setup");
   dt_select(); expect_view(V_CAL_STEP, -1);
   expect("sweep set to 1.5-31 MHz, 201 points", frequency0 == 1500000 && frequency1 == 31000000 && sweep_points == 201);
@@ -921,6 +933,33 @@ static int dt_sim_fv2(void) {
     dt_select_band(DT_BAND_CUSTOM); dt_go(V_CHECK, 0); loop_once(); loop_once(); dt_build_model(); dt_render();
     expect("with no calibration the custom range says so", M.uncal && !dt_gfx_overflow()); snap("fv2_custom_no_cal");
     memcpy(slot_used, used, sizeof used); }
+  dt_select_band(5); dt_band = 5; dt_go(V_CHECK, 0); loop_once();
+#endif
+#ifdef DT_CAL_EVERYTHING
+  printf("Everything, in the sixth slot (Rev.D), and CLEAR\n");
+  dt_go(V_CAL_SETUP, 0); dt_build_model();
+  expect("Calibrate: four ranges, Everything, This band only", M.n_items == 6 && !strcmp(M.items[4].label, "Everything") && !strcmp(M.items[5].label, "This band only"));
+  expect("the ranges calibrated here are marked", M.items[0].value_good && M.items[3].value_good && !M.items[4].value_good);
+  expect("...and the highlighted one can be cleared", M.keys[3] && !strcmp(M.keys[3], "CLEAR") && M.keys[4] && !strcmp(M.keys[4], "START"));
+  dt_render(); expect("the Calibrate list with six rows fits", !dt_gfx_overflow()); snap("fv2_cal_setup_everything");
+  expect("slot 5 is empty before", !slot_used[5]);
+  { properties_t s4 = slots[4]; bool u4 = slot_used[4];
+    fv2_cal(4);
+    expect("Everything saved to slot 5, 1.5 to 1000 MHz", slot_used[5] && slots[5]._cal_frequency0 == 1500000U && slots[5]._cal_frequency1 == 1000000000U);
+    expect("the band slot is as it was", slot_used[4] == u4 && (!u4 || !memcmp(&slots[4], &s4, sizeof s4)));
+    expect("the four ranges are still there", slot_used[0] && slot_used[1] && slot_used[2] && slot_used[3]); }
+  // a range in the gap between HF (to 31 MHz) and VHF/UHF (from 45 MHz): only Everything covers it
+  dt_go(V_GROUPS, 0); for (int i = 0; i < DT_GROUPS; i++) jog(1);
+  push(); expect("Custom range opens again", U.view == V_CUSTOM);
+  U.sel = 0; push(); strcpy(U.kp, "35"); keyl("MHz"); push(); strcpy(U.kp, "40"); keyl("MHz"); dt_build_model();
+  expect("35 to 40 MHz will use Everything", U.view == V_CUSTOM && M.items[2].value && !strcmp(M.items[2].value, "EVERYTHING") && !M.items[2].value_warn);
+  push(); loop_once(); loop_once(); dt_build_model();
+  expect("...and opens in Antenna Check without calibrating first", U.view == V_CHECK && dt_band == DT_BAND_CUSTOM && !M.uncal);
+  // CLEAR, twice, removes Everything again
+  dt_go(V_CAL_SETUP, 4); dt_build_model();
+  expect("Everything is marked as done", M.items[4].value_good);
+  keyl("CLEAR"); dt_build_model(); expect("first press asks", slot_used[5] && M.items[4].value && !strcmp(M.items[4].value, "press again"));
+  keyl("CLEAR"); expect("second press removes it", !slot_used[5] && slot_used[0] && slot_used[3]);
   dt_select_band(5); dt_band = 5; dt_go(V_CHECK, 0); loop_once();
 #endif
   printf("Charts\n");
