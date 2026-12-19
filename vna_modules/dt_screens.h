@@ -156,6 +156,12 @@ typedef struct {
 // Build the display list for the model's screen (call dt_gfx_render after)
 void dt_screen_build(const dt_model_t *m);
 
+#ifdef DT_FV2
+// F V2 V0.18 test 3: Antenna Check gives no trim advice while the best SWR is still HI (10 or more).
+// It said ON TARGET at SWR 27 (#324, found and fixed on Lite by Slushy90 in #326; on the H4 in DT-2.0).
+#define DT_ADVICE_GATE
+#endif
+
 // Layout constants shared with touch handling
 #define DT_STATUS_H   22
 #ifdef DT_FV2

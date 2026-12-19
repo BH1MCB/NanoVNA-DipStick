@@ -648,6 +648,9 @@ bool dt_ui_active(void);
 bool dt_ui_draw(uint16_t redraw);
 void dt_ui_start(void);
 void dt_ui_enter(void);
+// Tune Mode on a frequency that no calibration covers measures uncalibrated, and does not leave the
+// calibration of another range applied (from romeo-echo-mike's #165; on the H4 in DT-2.0)
+#define DT_TUNE_UNCAL
 #include "../vna_modules/dt_analyzer.c"
 #include "../vna_modules/dt_ui.c"
 #include "callsign.c"
