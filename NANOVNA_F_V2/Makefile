@@ -31,7 +31,7 @@ RF      = rf_v3.c
 OUT     = build/NanoVNA-FV3_DipStick-$(V3VERSION)
 endif
 
-DVVERSION = V0.2.2
+DVVERSION = V0.2.3
 ifeq ($(DEEPVNA),1)
 DEFS   += -DDT_DEEPVNA
 LD      = link_deepvna.ld

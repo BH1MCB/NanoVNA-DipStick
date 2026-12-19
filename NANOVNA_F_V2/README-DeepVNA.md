@@ -11,12 +11,14 @@ which also targets this unit. This one was written for hardware 3.2 only: the ro
 screen register sets, and coverage to 1.5 GHz. Setting `DEEPVNA=1` changes nothing in any other
 build: the F V2, Rev.C, F V3 and NanoVNA-F files build byte for byte as without it.
 
-**Status: V0.2.2, on DipStick's F V2 V0.17 code (full-height screen, typed TARGET, SWR Chart on
+**Status: V0.2.3, on DipStick's F V2 V0.17 code (full-height screen, typed TARGET, SWR Chart on
 the main menu, ADS-B bands).** V0.1.2 ran on one real unit (screen ID LCD000700): boots with the
 ports at the top, touch and knob work, calibration saves, the battery gauge reads right, and HF,
 VHF and UHF measure as expected. V0.2 adds the newer DipStick screens and corrects the sample
 rate to 48 kHz (the crystal is 12.288 MHz, not 12 MHz); V0.2.1 lets at most two knob clicks wait,
-as the DT_F1 test 6 build does, and V0.2.2 at most one, as test 7 does (owners saw two steps carry on). These have run in the emulator, not yet on the unit. Other screen panels (IDs other than 00 07 00) have not been tried.
+as the DT_F1 test 6 build does, and V0.2.2 at most one, as test 7 does (owners saw two steps carry on).
+V0.2.3 moves DipStick's settings off the stock firmware's calibration slots and takes most of
+SP6VWN's RF Reliability Review 1 (see below). These have run in the emulator, not yet on the unit. Other screen panels (IDs other than 00 07 00) have not been tried.
 
 It was written from the published NanoVNA-F source
 (flyoob/NanoVNA-F, GPL) and from what Deepelec's stock firmware 1.0.5 sends to the chips,
@@ -44,7 +46,7 @@ The DeepVNA's built-in updater is never touched, so you can always go back.
 `DeepVNA_101_APP_v1.0.5_for_HW3.2` from Deepelec's download (update.bin, HZKS1212.hz,
 HZKT1212.hz, callsign.txt). That folder is your way back.
 
-1. Rename `DeepVNA-101_DipStick-V0.2.2.bin` to **`update.bin`** (check that it doesn't become
+1. Rename `DeepVNA-101_DipStick-V0.2.3.bin` to **`update.bin`** (check that it doesn't become
    `update.bin.bin`).
 2. Switch the DeepVNA **off**. Hold the **knob pressed in**, switch on, with the USB cable plugged
    into the computer. A drive appears on the computer.
@@ -73,17 +75,39 @@ HZKT1212.hz, callsign.txt). That folder is your way back.
 6. Bands above 280 MHz use Si5351 harmonics, as the stock firmware does, so they are weaker
    and noisier, the same as on the stock firmware.
 
+## V0.2.3: flash layout and SP6VWN's reliability review
+
+**Calibrate again after installing V0.2.3.** V0.2.2 and earlier kept DipStick's settings at
+0x08070000, which is where the stock firmware 1.0.5 keeps its calibration slots 5 to 7 (found by
+SP6VWN: stock uses 0x08060800 + slot × 16 KB for seven slots, and a bulk erase up to 0x0807C800).
+A stock calibration saved in slots 5 to 7 is lost once an earlier DipStick has run; going back to
+stock does not bring it back. From V0.2.3 nothing of DipStick's is written at 0x08060000 or above.
+
+From SP6VWN's RF Reliability Review 1 (RC1), for the DeepVNA build only:
+- A calibration is saved through a journal (CRC32, commit word written last, replayed at start-up),
+  so switching off during a save cannot leave a half-written calibration.
+- A cancelled or failed calibration puts the previous one back; a standard only counts once its
+  sweep succeeded, and the solution is checked at every point before it is used.
+- Failed or non-finite readings are not shown as results (RF ERROR in Cable Check, Multi-band Scan
+  and Coax Test); an ideal OPEN reads infinite, not 0.
+- Every I2C write to the Si5351 and the codec is checked, and both are set up again after a failure;
+  a receiver that stops is restarted.
+
+Not taken yet: RC1's Si5351 status reads (start-up wait and PLL lock check around each reading).
+They need trying on a unit first, since some DeepVNAs carry an MS5351 and the PLLs run past their
+rating in the harmonic bands.
+
 ## Not done yet
 
 USB, PORT 2 (S21), the buzzer, the clock (RTC), and the stock firmware's fonts and settings
-(DipStick keeps its own, at 0x08070000, clear of the stock settings at 0x08060000).
+(DipStick keeps its own at 0x08053000 to 0x08060000, below the stock area).
 
 ## Hardware notes (HW3.2)
 
 | Part | What it is |
 |---|---|
 | Processor | STM32F1-style peripherals, 512 KB flash, 12.288 MHz crystal, run at 73.728 MHz (x6, as stock). 64 KB RAM assumed |
-| Flash layout | bootloader 0x08000000 (64 KB), application 0x08010000, stock settings 0x08060000 |
+| Flash layout | bootloader 0x08000000 (64 KB); application 0x08010000 (up to 268 KB); DipStick settings 0x08053000 (44 KB) and calibration journal 0x0805E000 (8 KB); stock settings 0x08060000 and seven 16 KB calibration slots from 0x08060800, never written by DipStick |
 | Screen | 480 x 800 IPS, FSMC NE1 16-bit, RS = A16, reset PD13. Three panels, told apart after a reset: read 0x0A = 8 → 8-bit-command panel; else read 0x3A00 = 0x77 → second NT35510-type set; else the first |
 | Backlight | PA2, timer 2 channel 3 PWM, 200 Hz |
 | Knob | A PC7, B PC9 (pull-ups), push PC8 (pull-down, pressed = high) |
@@ -97,6 +121,6 @@ USB, PORT 2 (S21), the buzzer, the clock (RTC), and the stock firmware's fonts a
 
 ## Building
 
-    make DEEPVNA=1      -> build/DeepVNA-101_DipStick-V0.2.2.bin
+    make DEEPVNA=1      -> build/DeepVNA-101_DipStick-V0.2.3.bin
 
 GPL v3 or later, same as NanoVNA-D.

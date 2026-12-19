@@ -115,11 +115,12 @@ static const uint8_t aic_init_regs[][2] = {
 };
 static int aic_ok;
 static uint8_t aic_gain = 0xFF;                    /* MicPGA gain now set, 0.5 dB steps */
-static void aic_set_gain(uint8_t g) {             /* page 1 stays selected after start-up */
-  if (g == aic_gain) return;
+static int aic_set_gain(uint8_t g) {             /* page 1 stays selected after start-up */
+  if (g == aic_gain) return 1;
   uint8_t d[2] = {g, g};
-  i2c_write(AIC, 0x3B, d, 2);
+  if (!i2c_write(AIC, 0x3B, d, 2)) { aic_gain = 0xFF; return 0; }
   aic_gain = g;
+  return 1;
 }
 static int aic_init(void) {
   PIN_LO(GPIOB, 11); pin_mode(GPIOB, 11, PM_OUT2);
@@ -132,7 +133,7 @@ static int aic_init(void) {
     ok &= i2c_reg(AIC, aic_init_regs[i][0], aic_init_regs[i][1]);
   }
   aic_gain = 0xFF;
-  aic_set_gain(0);
+  ok &= aic_set_gain(0);
   return ok;
 }
 
@@ -205,12 +206,15 @@ static int band_of(uint32_t f) {
   return BAND_H7;
 }
 static int si_init(void) {
-  si_ok = 1;
-  i2c_reg(SI, 3, 0xFF);                             /* outputs off */
+  /* Every write is checked (SP6VWN's RC1). Its status-register waits (SYS_INIT here, PLL lock
+     around each reading) are left out until they have been tried on a unit: some DeepVNAs carry an
+     MS5351, and the PLLs run past their rating in the harmonic bands, so a status bit could flag a
+     band that measures correctly today. */
+  si_ok = i2c_reg(SI, 3, 0xFF);                             /* outputs off */
   uint8_t pd[3] = {0x80, 0x80, 0x80};
-  i2c_write(SI, 16, pd, 3);                         /* CLK0-2 powered down */
-  i2c_reg(SI, 183, 0x40);                           /* crystal load, as stock */
-  i2c_reg(SI, 3, 0xF8);                             /* CLK0 and CLK1 enabled */
+  si_ok &= i2c_write(SI, 16, pd, 3);                         /* CLK0-2 powered down */
+  si_ok &= i2c_reg(SI, 183, 0x40);                           /* crystal load, as stock */
+  si_ok &= i2c_reg(SI, 3, 0xF8);                             /* CLK0 and CLK1 enabled */
   si_band = -1;
   return si_ok;
 }
@@ -233,7 +237,7 @@ static int si_set(uint32_t f) {
     if (d_lo != si_d_lo || d_tx != si_d_tx) changed = 1;   /* a new divider: treated as a band change, as stock does */
   }
   si_ok = 1;
-  if (changed) i2c_reg(SI, 3, 0x03);                /* CLK0, CLK1 off while the PLLs move */
+  if (changed) si_ok &= i2c_reg(SI, 3, 0x03);                /* CLK0, CLK1 off while the PLLs move */
   if (band == BAND_F0) {
     uint8_t rdiv = 0;
     uint32_t m = 1;
@@ -260,17 +264,18 @@ static int si_set(uint32_t f) {
   }
   if (changed) {
     uint8_t ctl[2] = {ctl0, ctl1};
-    i2c_write(SI, 16, ctl, 2);
-    i2c_reg(SI, 177, 0xAC);                         /* reset both PLLs */
-    i2c_reg(SI, 3, 0xF8);
+    si_ok &= i2c_write(SI, 16, ctl, 2);
+    si_ok &= i2c_reg(SI, 177, 0xAC);                         /* reset both PLLs */
+    si_ok &= i2c_reg(SI, 3, 0xF8);
     si_band = band;
   }
   switch (band) {                                   /* the stock firmware's codec gains */
-  case BAND_F0: case BAND_F1: aic_set_gain(0x00); break;
-  case BAND_H3: aic_set_gain(f <= 600000000u ? 0x28 : 0x32); break;   /* 20 / 25 dB */
-  case BAND_H5: aic_set_gain(0x46); break;          /* 35 dB */
-  default:      aic_set_gain(0x55); break;          /* 42.5 dB */
+  case BAND_F0: case BAND_F1: aic_ok &= aic_set_gain(0x00); break;
+  case BAND_H3: aic_ok &= aic_set_gain(f <= 600000000u ? 0x28 : 0x32); break;   /* 20 / 25 dB */
+  case BAND_H5: aic_ok &= aic_set_gain(0x46); break;          /* 35 dB */
+  default:      aic_ok &= aic_set_gain(0x55); break;          /* 42.5 dB */
   }
+  if (!si_ok) si_band = -1;
   return changed;
 }
 
@@ -324,6 +329,10 @@ static void tables(void) {
 static uint32_t settle_frames;
 void rf_set_freq(uint32_t hz) {
   if (hz < 10000u) hz = 10000u;
+  if (!i2s_running) i2s_start();
+  if (!aic_ok || !si_ok) i2c_init();
+  if (!aic_ok) aic_ok = aic_init();
+  if (!si_ok && !si_init()) return;
   int changed = si_set(hz);
   /* the codec's filters and the mixers need a moment; more after the PLLs were reset */
   settle_frames = changed ? FS_HZ / 50u : FS_HZ * 3u / 1000u;   /* 20 ms or 3 ms */
@@ -332,7 +341,7 @@ void rf_set_freq(uint32_t hz) {
 void rf_measure(rf_meas_t *m, uint32_t nsamp) {
   m->ok = 0; m->lo = 32767; m->hi = -32768;
   m->ref.re = m->ref.im = m->dut.re = m->dut.im = m->aux.re = m->aux.im = 0;
-  if (!i2s_running) return;
+  if (!i2s_running || !si_ok || !aic_ok) return;
   if (nsamp < IF_PERIOD) nsamp = IF_PERIOD;
   nsamp -= nsamp % IF_PERIOD;                       /* whole IF cycles */
   uint32_t start = frames_written() + settle_frames;
@@ -341,10 +350,10 @@ void rf_measure(rf_meas_t *m, uint32_t nsamp) {
   uint32_t k = 0, t0 = now_ms();
   int lo = 32767, hi = -32768;
   while (k < nsamp) {
+    if (now_ms() - t0 > 200 + nsamp / 40u) { i2s_running = 0; return; }
     uint32_t w = frames_written();
     int32_t ahead = (int32_t)(w - (start + k));      /* frames written but not yet read */
     if (ahead <= 0) {
-      if (now_ms() - t0 > 200 + nsamp / 40u) return; /* no data: the I2S stopped */
       continue;
     }
     if (ahead > (int32_t)RING_FRAMES - 32) {          /* fell behind and the ring wrapped: start again */
@@ -376,10 +385,10 @@ int rf_measure_s11(cf_t *g, uint32_t nsamp) {
   rf_meas_t m;
   rf_measure(&m, nsamp);
   float rr = m.ref.re * m.ref.re + m.ref.im * m.ref.im;
-  if (!m.ok || rr <= 0) { g->re = g->im = 0; return 0; }
+  if (!m.ok || !(rr > 0) || !isfinite(rr)) { g->re = g->im = 0; return 0; }
   g->re = (m.dut.re * m.ref.re + m.dut.im * m.ref.im) / rr;
   g->im = (m.dut.im * m.ref.re - m.dut.re * m.ref.im) / rr;
-  return 1;
+  return isfinite(g->re) && isfinite(g->im);
 }
 
 float rf_level_db(const cf_t *z, uint32_t nsamp) {

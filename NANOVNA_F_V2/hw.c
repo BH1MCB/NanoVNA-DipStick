@@ -802,9 +802,20 @@ static void fl_unlock(void) {
   if (FL_CTRL2 & 0x80) { FL_UNLOCK2 = 0x45670123; FL_UNLOCK2 = 0xCDEF89AB; }
 }
 static int fl_inside(uint32_t addr, uint32_t len) {
+#ifdef DT_DEEPVNA
+  // Do not allow overflow, cross-region writes or writes to the stock settings.
+  return (addr >= FLASH2_BASE && addr < FLASH2_BASE + FLASH2_SIZE &&
+          len <= FLASH2_BASE + FLASH2_SIZE - addr) ||
+         (addr >= CAL_JOURNAL_BASE && addr < CAL_JOURNAL_BASE + CAL_JOURNAL_SIZE &&
+          len <= CAL_JOURNAL_BASE + CAL_JOURNAL_SIZE - addr);
+#else
   return addr >= FLASH2_BASE && len <= FLASH2_SIZE && addr + len <= FLASH2_BASE + FLASH2_SIZE;
+#endif
 }
 int flash2_erase(uint32_t addr, uint32_t len) {
+#ifdef DT_DEEPVNA
+  if (!len || (len & (FLASH2_SECTOR - 1))) return 0;
+#endif
   if (!fl_inside(addr, len) || (addr & (FLASH2_SECTOR - 1))) return 0;
   int ok = 1;
   fl_unlock();
@@ -821,6 +832,9 @@ int flash2_erase(uint32_t addr, uint32_t len) {
   return ok;
 }
 int flash2_write(uint32_t addr, const void *data, uint32_t len) {
+#ifdef DT_DEEPVNA
+  if (!len || len == UINT32_MAX || !fl_inside(addr, (len + 1u) & ~1u)) return 0;
+#endif
   if (!fl_inside(addr, len) || (addr & 1)) return 0;
   const uint8_t *d = (const uint8_t *)data;
   int ok = 1;

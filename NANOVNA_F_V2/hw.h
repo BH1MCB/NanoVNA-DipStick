@@ -75,8 +75,14 @@ void spi_flash_read(uint32_t addr, uint8_t *buf, uint32_t len);
 void lcd_blit_swapped(int x, int y, int w, int h, const uint16_t *px);
 /* Where settings and calibrations live, 2 KB sectors. Both return 1 when the flash reads back right. */
 #if defined(DT_DEEPVNA)
-#define FLASH2_BASE   0x08070000u       /* 512 KB part: past the program space, clear of the stock settings at 0x08060000 */
+/* SP6VWN's layout (flash audit, pull request #299): everything of DipStick's sits below 0x08060000.
+   Stock 1.0.5 keeps its settings at 0x08060000 and seven 16 KB calibration slots from 0x08060800
+   (0x08060800 + slot << 14, slot < 7); its bulk erase reaches 0x0807C800. V0.2.2 and earlier kept
+   DipStick's settings at 0x08070000, on top of stock slots 5 to 7. 0x08060000 up is left alone. */
+#define FLASH2_BASE   0x08053000u       /* settings, saved results, five calibrations: to 0x0805E000 */
 #define FLASH2_SIZE   0xB000u           /* just what dipstick.c uses */
+#define CAL_JOURNAL_BASE 0x0805E000u     /* the calibration journal (SP6VWN's RC1): to 0x08060000 */
+#define CAL_JOURNAL_SIZE 0x2000u
 #elif defined(DT_FV2_REVC) || defined(DT_FV3)
 #define FLASH2_BASE   0x0803C000u       /* no second bank: the space after the program (see link_revc.ld) */
 #define FLASH2_SIZE   0xB000u           /* just what dipstick.c uses; the stock settings start at 0x08048000 */
