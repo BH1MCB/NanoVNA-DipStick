@@ -100,6 +100,9 @@ typedef struct { freq_t lo, hi; const char *name; } dt_band_t;
 #define DT_BUILD_DAY "2026-12-15"   // the build time, as the Makefile gives it to the H4. Fixed here,
 #define DT_BUILD_HM "20:07"         // so the About fingerprints do not change with the clock
 #endif
+#ifdef DT_FV2
+#define DT_CUSTOM_RANGE         // as NANOVNA_F_V2/dipstick.c: the F V2 family has the custom range from V0.19
+#endif
 #ifdef DT_CUSTOM_RANGE
 #define DT_BAND_CUSTOM    DT_BAND_COUNT
 #define DT_BANDS_ALL      (DT_BAND_COUNT + 1)
@@ -890,6 +893,36 @@ static int dt_sim_fv2(void) {
   }
 #endif
 
+
+#ifdef DT_CUSTOM_RANGE
+  printf("Custom range (as on the H4 in DT-2.0)\n");
+  dt_go(V_GROUPS, 0); dt_build_model();
+  expect("BANDS lists the four groups and Custom range", M.n_items == DT_GROUPS + 1 && !strcmp(M.items[DT_GROUPS].label, "Custom range"));
+  dt_render(); expect("the band groups and their note fit", !dt_gfx_overflow()); snap("fv2_groups_custom");
+  for (int i = 0; i < DT_GROUPS; i++) jog(1);
+  push(); expect_view(V_CUSTOM, 0); dt_build_model();
+  expect("Custom range: Start, End, Use this range", M.n_items == 3 && !strcmp(M.items[0].label, "Start") && !strcmp(M.items[1].label, "End"));
+  U.sel = 0; push(); expect_view(V_KEYPAD, 0); strcpy(U.kp, "9000"); keyl("MHz"); dt_build_model();
+  expect("9 GHz refused, and the message does not name the H4", U.view == V_KEYPAD && M.kp_err && !strstr(M.kp_err, "H4"));
+  strcpy(U.kp, "13.5"); keyl("MHz");
+  expect("Start typed: 13.5 MHz, the highlight moves on to End", U.view == V_CUSTOM && U.cu_lo == 13500000 && U.sel == 1);
+  push(); strcpy(U.kp, "14500"); keyl("kHz");
+  expect("End typed in kHz: 14.5 MHz, the highlight moves on to Use this range", U.view == V_CUSTOM && U.cu_hi == 14500000 && U.sel == 2);
+  dt_build_model(); expect("Use this range names a calibration", M.items[2].value && !M.items[2].value_warn);
+  dt_render(); expect("the Custom range screen fits", !dt_gfx_overflow()); snap("fv2_custom_typed");
+  push(); expect("Use this range: Antenna Check on the custom range", U.view == V_CHECK && dt_band == DT_BAND_CUSTOM);
+  expect("swept exactly as typed", frequency0 == 13500000 && frequency1 == 14500000);
+  expect("kept for the next power-on", dt_custom_lo == 13500000 && dt_custom_hi == 14500000);
+  loop_once(); loop_once(); dt_build_model(); dt_render();
+  expect("Antenna Check on it fits, and is calibrated", !dt_gfx_overflow() && !M.uncal && M.band && !strcmp(M.band, "Custom")); snap("fv2_custom_check");
+  // a range that nothing covers: the gray number and NO CAL, with no verdict
+  { bool used[SAVEAREA_MAX]; memcpy(used, slot_used, sizeof used);
+    for (int i = 0; i < SAVEAREA_MAX; i++) slot_used[i] = false;
+    dt_select_band(DT_BAND_CUSTOM); dt_go(V_CHECK, 0); loop_once(); loop_once(); dt_build_model(); dt_render();
+    expect("with no calibration the custom range says so", M.uncal && !dt_gfx_overflow()); snap("fv2_custom_no_cal");
+    memcpy(slot_used, used, sizeof used); }
+  dt_select_band(5); dt_band = 5; dt_go(V_CHECK, 0); loop_once();
+#endif
   printf("Charts\n");
   dt_select_band(5); dt_band = 5;
   dt_go(V_MENU, M_SWR); push(); expect_view(V_CHART, -1); loop_once(); snap("fv2_chart_swr");

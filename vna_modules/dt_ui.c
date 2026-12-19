@@ -2657,7 +2657,7 @@ static freq_t dt_kp_value(uint32_t unit) {
   return hz > 0xFFFFFFFFULL ? 0 : (freq_t)hz;
 }
 
-#ifndef DT_V2
+#if !defined(DT_V2) || defined(DT_CUSTOM_RANGE)   // the H4, and a port that has the custom range (its number pad uses it)
 // What was typed is under 10 kHz. dt_kp_value() gives 0 for a number too big to hold and for a
 // typed zero alike, and the zero used to be called "too high".
 static bool dt_kp_low(freq_t f) {
@@ -2665,6 +2665,11 @@ static bool dt_kp_low(freq_t f) {
   for (const char *s = U.kp; *s; s++) if (*s > '0') return false;
   return true;
 }
+#endif
+#ifdef DT_V2
+#define DT_KP_TOO_HIGH "Too high for this unit"
+#else
+#define DT_KP_TOO_HIGH "Too high for the H4"
 #endif
 
 #ifdef DT_CUSTOM_RANGE
@@ -2718,7 +2723,7 @@ static void dt_kp_enter(uint32_t unit) {
   if (U.kp_target) {                               // Antenna Check's TARGET: anywhere in the sweep on screen
     if (!U.kp[0]) { dt_go(V_CHECK, 0); return; }   // nothing typed: back unchanged
 #ifdef DT_CUSTOM_RANGE
-    if (f < DT_KP_MIN || f > FREQUENCY_MAX) { U.kp_err = dt_kp_low(f) ? "Too low: 10 kHz or more" : "Too high for the H4"; U.dirty = true; return; }
+    if (f < DT_KP_MIN || f > FREQUENCY_MAX) { U.kp_err = dt_kp_low(f) ? "Too low: 10 kHz or more" : DT_KP_TOO_HIGH; U.dirty = true; return; }
     if (f < frequency0 || f > frequency1) { dt_goto_freq(f); return; }
 #else
     if (f < frequency0 || f > frequency1) { U.kp_err = "Outside this band's sweep"; U.dirty = true; return; }
