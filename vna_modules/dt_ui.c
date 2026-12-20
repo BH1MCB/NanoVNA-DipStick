@@ -242,7 +242,7 @@ static struct {
   uint8_t sd_armed;                    // Restore pressed once, press again to restore
   uint8_t cal_armed;                   // This band only would replace a calibration another band uses: START again
                                        // (2: a whole range named the older calibrations inside it, which it replaces)
-#ifdef DT_CAL_EVERYTHING
+#ifdef DT_CAL_MANAGE
   uint8_t cal_inner;                   // those calibrations' slots, one bit each: cleared when the new one is saved
 #endif
   const char *sd_msg;                  // result of the last SD backup / restore
@@ -281,7 +281,7 @@ static struct {
   freq_t cu_lo, cu_hi;                 // 0 = not typed yet
   uint8_t cu_err;                      // why "Use this range" said no (the notes in V_CUSTOM), 0 = it did not
 #endif
-#ifdef DT_CAL_EVERYTHING
+#ifdef DT_CAL_MANAGE
   uint8_t clr_armed;                   // Calibrate: CLEAR pressed once on the highlighted row, press again to remove it
 #endif
 #ifdef DT_S21
@@ -312,7 +312,7 @@ static const freq_t dt_tune_steps[] = {100, 1000, 10000, 100000, 1000000};
 static dt_model_t M;
 static char dt_cal_name[12];
 static char dt_multi_txt[DT_MULTI_MAX][20];
-#ifdef DT_CAL_EVERYTHING
+#ifdef DT_CAL_MANAGE
 static int dt_cal_row_slot(int i);
 #endif
 #ifdef DT_S21
@@ -469,7 +469,7 @@ static void dt_go(uint8_t view, uint8_t sel) {
   U.vf_edit = 0;
   U.about_taps = 0;
   U.cal_armed = 0;
-#ifdef DT_CAL_EVERYTHING
+#ifdef DT_CAL_MANAGE
   U.clr_armed = 0;
 #endif
   U.sd_armed = 0; U.dfu_armed = 0;                 // Settings: "press again" does not outlive the screen
@@ -998,6 +998,8 @@ static void dt_build_model(void) {
     M.items[DT_CAL_WIDE].label = "Everything";
     if (U.sel == DT_CAL_WIDE)
       M.note = "One rough calibration from 1.5 to 1000 MHz. DipStick uses it only where none of the others reaches, so custom ranges open without calibrating.";
+#endif
+#ifdef DT_CAL_MANAGE
     // What is already done: a range calibrated on this unit shows in green, and the note says so
     // for the highlighted one. This band only: when the band has a calibration of its own.
     for (int i = 0; i < M.n_items; i++) {
@@ -1005,8 +1007,12 @@ static void dt_build_model(void) {
       if (dt_cal_row_slot(i) < 0) continue;
       M.items[i].value_good = 1;
       if (U.sel == i)
+#ifdef DT_CAL_EVERYTHING
         M.note = i == DT_CAL_WIDE ? "Calibrated on this unit. DipStick uses it only where none of the others reaches."
                                   : "Calibrated on this unit. Do it again after you change cables or adapters.";
+#else
+        M.note = "Calibrated on this unit. Do it again after you change cables or adapters.";
+#endif
     }
 #endif
     if (U.cal_armed) {                             // dt_cal_start(): another band uses the calibration it would replace
@@ -1014,7 +1020,7 @@ static void dt_build_model(void) {
       M.note = dt_cal_warn;
     }
     dt_set_keys("MENU", "UP", "DOWN", "START");
-#ifdef DT_CAL_EVERYTHING
+#ifdef DT_CAL_MANAGE
     if (!U.cal_armed && dt_cal_row_slot(U.sel) >= 0) {   // a calibration to remove: CLEAR, twice
       M.keys[3] = "CLEAR"; M.keys[4] = "START";
       if (U.clr_armed) {
@@ -1675,7 +1681,7 @@ static void dt_cal_begin(uint8_t range) {
   set_sweep_frequency(ST_STOP, hi);
   cal_status = 0;
   U.cal_step = U.cal_done = U.cal_warn = U.cal_busy = 0;
-#ifdef DT_CAL_EVERYTHING
+#ifdef DT_CAL_MANAGE
   U.cal_inner = 0;
 #endif
   dt_go(V_CAL_STEP, 0);
@@ -1803,7 +1809,7 @@ static void dt_cal_advance(void) {
   current_props._reserved = 0;               // a new calibration is never "imported"
   U.cal_save_bad = caldata_save(slot) != 0 || !caldata_verify(slot);
   if (U.cal_save_bad) DT_LOG("cal save %d did not verify", slot);
-#ifdef DT_CAL_EVERYTHING
+#ifdef DT_CAL_MANAGE
   // A whole range replaces the older calibrations made here inside it (dt_cal_start() named them):
   // only now, with the new one saved and read back. (One of them in this range's own slot is
   // gone already: the save went over it.)
@@ -1825,7 +1831,7 @@ static void dt_cal_advance(void) {
 // same only for a calibration made here outside its range: one This band only put in its slot.
 // DT-2.0: an accurate range (HF ALL, VHF/UHF, LoRa/33cm) also names the calibrations made here
 // inside it, which it replaces (dt_cal_inside), and waits for START again.
-#ifdef DT_CAL_EVERYTHING
+#ifdef DT_CAL_MANAGE
 // The calibrations made on this unit for a narrower range inside lo..hi: their slots, one bit
 // each. A band with its own older calibration keeps using it after its whole range is calibrated
 // again (the narrowest wins), with the cable and adapters of that day, and its readings then
@@ -1847,8 +1853,10 @@ static uint8_t dt_cal_inside(freq_t lo, freq_t hi) {
 #endif
 
 static void dt_cal_start(uint8_t range) {
-#ifdef DT_CAL_EVERYTHING
+#if defined(DT_CAL_EVERYTHING)
   uint8_t inside = range < DT_CAL_WIDE ? dt_cal_inside(dt_cal_ranges[range].lo, dt_cal_ranges[range].hi) : 0;
+#elif defined(DT_CAL_MANAGE)                       // no Everything on this board: every preset is an accurate range
+  uint8_t inside = range < DT_CAL_PRESETS ? dt_cal_inside(dt_cal_ranges[range].lo, dt_cal_ranges[range].hi) : 0;
 #endif
   if (!U.cal_armed) {
     freq_t lo, hi;
@@ -1879,7 +1887,7 @@ static void dt_cal_start(uint8_t range) {
       }
     }
   }
-#ifdef DT_CAL_EVERYTHING
+#ifdef DT_CAL_MANAGE
   if (inside && U.cal_armed < 2) {                 // name one, count the rest, and wait for START again
     int n = 0;
     const char *name = "older";                    // one no band has as its own: made for a custom range since changed
@@ -1901,12 +1909,12 @@ static void dt_cal_start(uint8_t range) {
 #endif
   U.cal_armed = 0;
   dt_cal_begin(range);
-#ifdef DT_CAL_EVERYTHING
+#ifdef DT_CAL_MANAGE
   U.cal_inner = inside;
 #endif
 }
 
-#ifdef DT_CAL_EVERYTHING
+#ifdef DT_CAL_MANAGE
 // The calibration made on this unit that row i of Calibrate stands for (its slot), or -1: a range
 // calibrated here, in its own slot, or for This band only the band's own calibration. It is what
 // the row shows in green, and what CLEAR removes.
@@ -3005,7 +3013,7 @@ static void dt_select(void) {
   }
   case V_BANDS:     dt_open_band(dt_groups[U.group].first + U.sel); break;
   case V_CAL_SETUP:
-#ifdef DT_CAL_EVERYTHING
+#ifdef DT_CAL_MANAGE
     U.clr_armed = 0;
 #endif
     dt_cal_start(U.sel); break;
@@ -3141,7 +3149,7 @@ static void dt_move(int dir) {
   int n = dt_list_len();
   if (!n) return;
   U.del_armed = 0; U.sd_armed = 0; U.sd_msg = NULL; U.dfu_armed = 0; U.cal_armed = 0;
-#ifdef DT_CAL_EVERYTHING
+#ifdef DT_CAL_MANAGE
   U.clr_armed = 0;
 #endif
   U.sel = (U.sel + n + (dir > 0 ? 1 : -1)) % n;
@@ -3178,7 +3186,7 @@ static void dt_key(int k) {
     if (k == 2) dt_multi_scan();
     if (k == 3) dt_select();
     break;
-#ifdef DT_CAL_EVERYTHING
+#ifdef DT_CAL_MANAGE
   case V_CAL_SETUP:                                // MENU, UP, DOWN, START; on a row calibrated here: ..., CLEAR, START
     if (k == 0) dt_back();
     else if (k == 1 || k == 2) dt_move(k == 1 ? -1 : 1);
@@ -3395,7 +3403,7 @@ static void dt_touch(int lx, int ly) {
 #ifndef DT_V2                                        // the H4 first; the ports get it with their next builds
       if (i != U.sel) {                              // a tap on another row: "press again" does not follow it (#228)
         U.del_armed = 0; U.sd_armed = 0; U.sd_msg = NULL; U.dfu_armed = 0; U.cal_armed = 0;
-#ifdef DT_CAL_EVERYTHING
+#ifdef DT_CAL_MANAGE
         U.clr_armed = 0;
 #endif
       }

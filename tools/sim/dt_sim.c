@@ -981,6 +981,38 @@ static int dt_sim_fv2(void) {
   keyl("CLEAR"); expect("second press removes it", !slot_used[5] && slot_used[0] && slot_used[3]);
   dt_select_band(5); dt_band = 5; dt_go(V_CHECK, 0); loop_once();
 #endif
+#if defined(DT_CAL_MANAGE) && !defined(DT_CAL_EVERYTHING)
+  // The Rev.C and the V3 have no sixth slot, so no Everything: the rest of Calibrate is as on the Rev.D.
+  printf("Calibrate without Everything (Rev.C, V3): done marks, CLEAR, a range replaces what is inside it\n");
+  dt_select_band(5); dt_band = 5; dt_go(V_CAL_SETUP, 0); dt_build_model();
+  expect("Calibrate: four ranges and This band only, no Everything",
+         M.n_items == 5 && !strcmp(M.items[3].label, "1 to 3 GHz") && !strcmp(M.items[4].label, "This band only"));
+  expect("the ranges calibrated here are marked", M.items[0].value_good && M.items[1].value_good && M.items[3].value_good);
+  expect("...and the highlighted one can be cleared", M.keys[3] && !strcmp(M.keys[3], "CLEAR") && M.keys[4] && !strcmp(M.keys[4], "START"));
+  expect("the note says it is calibrated, and does not speak of Everything", M.note && strstr(M.note, "Calibrated on this unit") && !strstr(M.note, "none of the others"));
+  dt_render(); expect("the Calibrate list fits", !dt_gfx_overflow()); snap("fv2_cal_setup_marks");
+  // This band only for 20m, then HF all bands again: it names the band's calibration and replaces it
+  { freq_t lo, hi; dt_view_range(5, &lo, &hi);
+    dt_go(V_CAL_SETUP, 4); dt_select(); if (U.view == V_CAL_SETUP) dt_select();
+    attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push(); attached = PART_ANTENNA;
+    expect("This band only saved 20m's own calibration to slot 4", slot_used[4] && slots[4]._cal_frequency0 == lo && slots[4]._cal_frequency1 == hi);
+    dt_go(V_CAL_SETUP, 4); dt_build_model();
+    expect("This band only is marked as done", M.items[4].value_good);
+    dt_go(V_CAL_SETUP, 0); dt_select(); dt_build_model();
+    expect("HF all bands asks first, naming what it replaces", U.view == V_CAL_SETUP && M.note && strstr(M.note, "Replaces your") && strstr(M.note, "START again"));
+    dt_select(); expect("START again begins", U.view == V_CAL_STEP);
+    attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push(); attached = PART_ANTENNA;
+    expect("HF saved, and the band's own calibration inside it is gone", slot_used[0] && slots[0]._cal_frequency0 == 1500000U && !slot_used[4]); }
+  // CLEAR, twice, removes one range and leaves the others
+  dt_go(V_CAL_SETUP, 2); dt_build_model();
+  keyl("CLEAR"); dt_build_model(); expect("first press asks", slot_used[2] && M.items[2].value && !strcmp(M.items[2].value, "press again"));
+  jog(1); jog(-1); dt_build_model(); expect("moving away and back takes the question off", !U.clr_armed && slot_used[2]);
+  keyl("CLEAR"); keyl("CLEAR"); expect("two presses remove it", !slot_used[2] && slot_used[0] && slot_used[1] && slot_used[3]);
+  dt_go(V_CAL_SETUP, 2); dt_build_model();
+  expect("the cleared range is no longer marked, and has no CLEAR key", !M.items[2].value_good && (!M.keys[3] || strcmp(M.keys[3], "CLEAR")));
+  fv2_cal(2); expect("calibrated again", slot_used[2]);
+  dt_select_band(5); dt_band = 5; dt_go(V_CHECK, 0); loop_once();
+#endif
   printf("Charts\n");
   dt_select_band(5); dt_band = 5;
   dt_go(V_MENU, M_SWR); push(); expect_view(V_CHART, -1); loop_once(); snap("fv2_chart_swr");

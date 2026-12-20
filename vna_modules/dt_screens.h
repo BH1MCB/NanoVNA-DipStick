@@ -10,11 +10,18 @@
 #if defined(DT_FV2) && !defined(DT_FV2_REVC) && !defined(DT_FV3) && !defined(DT_F1)
 #define DT_CAL_EVERYTHING     // Rev.D only: it has the room for a sixth calibration slot
 #endif
+// Calibrate on the whole F V2 family from V0.19: what is done shows in green, CLEAR removes one
+// calibration, and a whole range replaces the older ones inside it. The Rev.C and the V3 have no
+// room for Everything's slot, so they get these without it. (Wherever Everything is, these are too.)
+#if defined(DT_FV2) && !defined(DT_F1)
+#define DT_CAL_MANAGE
+#endif
 // DipStick 2.0 features that are on the H4 only so far. The ports (DT_V2: the NanoVNA-F V2, V3,
 // NanoVNA-F and V2_2 builds) are built without them, so their files stay as they are until each
 // has been tried on its own hardware.
 #ifndef DT_V2
 #define DT_CAL_EVERYTHING     // a fourth range in Calibrate: one rough calibration over 1.5 to 1000 MHz
+#define DT_CAL_MANAGE         // Calibrate marks what is done, CLEAR removes one, a whole range replaces what is inside it
 #define DT_ADVICE_GATE        // Antenna Check: no trim advice while the best SWR is still HI (10 or more): the
                               // lowest noisy point of an antenna that matches nowhere is not a dip (#324, found
                               // and fixed on Lite by Slushy90)
