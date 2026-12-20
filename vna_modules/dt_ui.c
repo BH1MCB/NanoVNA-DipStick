@@ -93,7 +93,7 @@ enum { A_SMITH, A_RX, A_COAXT, A_COUNT };   // the SWR Chart is on the main menu
 #else
 #define DT_VERSION "DT-2.0"       // shown on the H4's About screen (keep main.c's "info" text in step)
 #endif
-#define DT_FV2_VERSION "V2.0-test4"    // the NanoVNA-F V2 Rev.D: DipStick 2.0 (the same number is in NANOVNA_F_V2/Makefile)
+#define DT_FV2_VERSION "V2.0-test5"    // the NanoVNA-F V2 Rev.D: DipStick 2.0 (the same number is in NANOVNA_F_V2/Makefile)
 #if defined(DT_FV2)
 #ifdef DT_FV3                     // NanoVNA-F V3: its own version number (the same number is in NANOVNA_F_V2/Makefile)
 #undef DT_FV2_VERSION
@@ -1323,7 +1323,7 @@ static void dt_build_model(void) {
       M.items[i].value_warn = db > -20 ? 3 : db > -30 ? 2 : 4;    // 4 good: green, 2 okay: yellow, 3 not effective: red (build_list)
 #ifdef DT_CHOKE_JIG
       // A row the leads upset is not rated, and does not show a number that could pass for a rating
-      if (U.ck_bad >> i & 1) { M.items[i].value = "leads?"; M.items[i].stars = 0; M.items[i].value_good = 0; M.items[i].value_warn = 1; }
+      if (U.ck_bad >> i & 1) { M.items[i].value = "leads?"; M.items[i].stars = 0; M.items[i].value_good = 0; M.items[i].value_warn = 5; }
 #endif
     }
     M.n_items = U.multi_n;
