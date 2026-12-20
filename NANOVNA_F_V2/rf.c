@@ -270,6 +270,15 @@ static void sw_bridge(int s) {
   PIN_LO(GPIOB, 0);
   PIN_HI(GPIOA, 5);
 }
+/* The receiver on PORT 2 (Rev.D, from how the stock firmware drives it): the bridge in its
+   test-port setting, so the signal still leaves by PORT 1, and the receiver's input moved over.
+   sw_bridge() puts the input back. */
+static void sw_port2(void) {
+  PIN_LO(GPIOC, 3);
+  PIN_LO(GPIOC, 4);
+  PIN_LO(GPIOA, 5);
+  PIN_HI(GPIOB, 0);
+}
 static void sw_source(uint32_t f) {
   if (f < LF_LIMIT) { PIN_HI(GPIOA, 7); PIN_LO(GPIOB, 1); }
   else              { PIN_LO(GPIOA, 7); PIN_HI(GPIOB, 1); }
@@ -461,6 +470,27 @@ int rf_measure_s11(cf_t *g, uint32_t n) {
   if (adc_dead || d <= 0) { g->re = g->im = 0; return 0; }
   g->re = (dut.re * ref.re + dut.im * ref.im) / d;
   g->im = (dut.im * ref.re - dut.re * ref.im) / d;
+  return 1;
+}
+
+/* Reflection and transmission, for the PORT 2 screens: reference, test port, then PORT 2.
+   Both are divided by the same reference reading. The receiver is left on the bridge. */
+int rf_measure_s11_s21(cf_t *g, cf_t *t, uint32_t n) {
+  cf_t ref, dut, thr;
+  adc_dead = 0;
+  sw_bridge(SW_REF); rd = adc_wr();
+  adc_skip(SETTLE); adc_acc(n, &ref, 0, 0);
+  sw_bridge(SW_DUT);
+  adc_skip(SETTLE); adc_acc(n, &dut, 0, 0);
+  sw_port2();
+  adc_skip(SETTLE); adc_acc(n, &thr, 0, 0);
+  sw_bridge(SW_DUT);
+  float d = ref.re * ref.re + ref.im * ref.im;
+  if (adc_dead || d <= 0) { g->re = g->im = t->re = t->im = 0; return 0; }
+  g->re = (dut.re * ref.re + dut.im * ref.im) / d;
+  g->im = (dut.im * ref.re - dut.re * ref.im) / d;
+  t->re = (thr.re * ref.re + thr.im * ref.im) / d;
+  t->im = (thr.im * ref.re - thr.re * ref.im) / d;
   return 1;
 }
 

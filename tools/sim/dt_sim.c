@@ -108,6 +108,10 @@ typedef struct { freq_t lo, hi; const char *name; } dt_band_t;
 #ifdef DT_FV2
 #define DT_CUSTOM_RANGE         // as NANOVNA_F_V2/dipstick.c: the F V2 family has the custom range from V0.19
 #endif
+#if defined(DT_FV2) && !defined(DT_FV2_REVC) && !defined(DT_FV3) && !defined(DT_F1)
+#define DT_S21                  // the F V2 Rev.D from 2.0: the PORT 2 screens (as dt_screens.h, which comes later)
+#define DT_RES_MARK
+#endif
 #ifdef DT_CUSTOM_RANGE
 #define DT_BAND_CUSTOM    DT_BAND_COUNT
 #define DT_BANDS_ALL      (DT_BAND_COUNT + 1)
@@ -980,6 +984,69 @@ static int dt_sim_fv2(void) {
   keyl("CLEAR"); dt_build_model(); expect("first press asks", slot_used[5] && M.items[4].value && !strcmp(M.items[4].value, "press again"));
   keyl("CLEAR"); expect("second press removes it", !slot_used[5] && slot_used[0] && slot_used[3]);
   dt_select_band(5); dt_band = 5; dt_go(V_CHECK, 0); loop_once();
+#endif
+#if defined(DT_S21) && defined(DT_FV2)
+  // DipStick 2.0 on the F V2 Rev.D: the PORT 2 screens, at this screen's size. (What they work out
+  // is checked in the H4's sections; here: that they open, ask for what they need, and fit.)
+  printf("PORT 2 on the Rev.D: the THRU step, Loss / Gain, Filter Check, Choke Check and JIG\n");
+  { char b[200];
+    thru_auto_skip = 0;                            // these sections do the THRU step themselves
+    attached = PART_ANTENNA; dt_select_band(3); dt_band = 3; dt_go(V_CHECK, 0); loop_once();   // 40m
+    dt_go(V_MENU, M_ADV); push(); dt_build_model();
+    expect("Advanced lists the three PORT 2 screens", U.view == V_ADV && !strcmp(M.items[A_LOSS].label, "Loss / Gain") &&
+           !strcmp(M.items[A_FILTER].label, "Filter Check") && !strcmp(M.items[A_CHOKE].label, "Choke Check"));
+    snap("fv2_adv_port2");
+    dt_go(V_ADV, A_LOSS); push(); dt_build_model();
+    expect("Loss / Gain on 40m: HF ALL has no THRU step yet, so it asks for it", U.view == V_CHART && U.chart == DT_CHART_LOSS && M.s21_need == 1 && !strcmp(M.keys[1], "THRU"));
+    snap("fv2_loss_needs_thru");
+    keyl("THRU"); dt_build_model();
+    expect("THRU: the fourth step, for HF ALL", U.view == V_CAL_STEP && U.cal_step == 3 && !strcmp(dt_cal_name, "HF ALL"));
+    snap("fv2_thru_step");
+    attached = PART_NOTHING; keyl("MEASURE"); dt_build_model();
+    expect("no cable on PORT 2: it says so and keeps the calibration as it was", U.view == V_CAL_STEP && U.cal_warn == 6 && !(slots[0]._cal_status & CALSTAT_ET));
+    snap("fv2_thru_nothing");
+    attached = PART_THRU; keyl("MEASURE AGAIN"); loop_once(); dt_build_model();
+    expect("with the cable: saved with the THRU step, and Loss / Gain is live", U.view == V_CHART && !U.s21_need && (slots[0]._cal_status & CALSTAT_ET));
+    expect("the cable that was the THRU reads 0.0 dB", fabsf(M.loss_mk) < 0.05f && fabsf(M.loss_pk) < 0.05f);
+    attached = PART_BPF; loop_once(); loop_once(); snap("fv2_loss_bpf");
+    keyl("BACK");
+    dt_go(V_ADV, A_FILTER); push(); dt_build_model();
+    expect("Filter Check opens asking for the filter", U.view == V_FILTER && !M.s21_need && !M.fl_state);
+    snap("fv2_filter_idle");
+    keyl("MEASURE"); dt_build_model();
+    snprintf(b, sizeof b, "a 40m band-pass: %.3f to %.3f MHz, %.2f dB across 40m", M.fl_lo / 1e6, M.fl_hi / 1e6, -M.fl_loss);
+    expect(b, M.fl_state == 1 && M.fl_type == DTM_FILT_BAND && fabs(M.fl_lo - 6875500.0) < 8000 && fabs(M.fl_hi - 7435400.0) < 8000 && M.fl_inside);
+    snap("fv2_filter_bpf");
+    attached = PART_ANTENNA; keyl("BACK");
+    dt_go(V_ADV, A_CHOKE); push(); dt_build_model();
+    expect("Choke Check lists 160m to 10m, then 6m and 2m", U.view == V_CHOKE && !M.s21_need && M.n_items == 12 && !strcmp(M.items[0].label, "160m") && !strcmp(M.items[11].label, "2m"));
+    snap("fv2_choke_idle");
+    attached = PART_CHOKE; keyl("MEASURE"); dt_build_model();
+    snprintf(b, sizeof b, "a choke that peaks on 20m: 160m %s, 20m %s, 10m %s", M.items[0].value, M.items[5].value, M.items[9].value);
+    expect(b, !strcmp(M.items[0].value, "\x81" "17 dB") && !strcmp(M.items[5].value, "\x81" "36 dB") && !strcmp(M.items[9].value, "\x81" "29 dB"));
+    snap("fv2_choke_measured");
+    for (int i = 0; i < 10; i++) jog(1);
+    dt_build_model();
+    expect("on 6m: THRU for VHF/UHF", U.sel == 10 && M.s21_need == 1 && !strcmp(M.keys[3], "THRU"));
+    snap("fv2_choke_vhf_thru");
+    keyl("THRU"); expect("THRU: the step, for VHF/UHF", U.view == V_CAL_STEP && U.cal_step == 3 && !strcmp(dt_cal_name, "VHF/UHF"));
+    attached = PART_THRU; push();
+    expect("measured: back in Choke Check", U.view == V_CHOKE && (slots[1]._cal_status & CALSTAT_ET));
+    attached = PART_CHOKE; keyl("MEASURE"); dt_build_model();
+    snprintf(b, sizeof b, "the same choke on 6m %s and 2m %s", M.items[10].value, M.items[11].value);
+    expect(b, !strcmp(M.items[10].value, "\x81" "23 dB") && !strcmp(M.items[11].value, "\x81" "14 dB"));
+    jog(1); dt_build_model(); snap("fv2_choke_vhf_measured");
+#ifdef DT_CHOKE_JIG
+    expect("the JIG key is there", M.keys[4] && (!strcmp(M.keys[3], "JIG") || !strcmp(M.keys[4], "JIG")));
+    keyl("JIG"); dt_build_model(); snap("fv2_choke_jig_join");
+    attached = PART_JIG; keyl("JIG"); dt_build_model(); snap("fv2_choke_jig_apart");
+    attached = PART_JIG_APART; keyl("JIG"); attached = PART_CHOKE_JIG; keyl("MEASURE"); dt_build_model(); snap("fv2_choke_jig_measured");
+    U.ck_jig = 0; U.ck_bad = 0; U.ck_jbad = 0;
+#endif
+    attached = PART_ANTENNA; keyl("BACK");
+    dt_go(V_MENU, M_SWR); push(); loop_once(); push(); loop_once(); dt_build_model(); snap("fv2_smith_resonance");
+    thru_auto_skip = 1;
+    dt_select_band(5); dt_band = 5; dt_go(V_CHECK, 0); loop_once(); }
 #endif
 #if defined(DT_CAL_MANAGE) && !defined(DT_CAL_EVERYTHING)
   // The Rev.C and the V3 have no sixth slot, so no Everything: the rest of Calibrate is as on the Rev.D.

@@ -9,6 +9,12 @@
 // The F V2 Rev.D from V0.19: Everything, in a sixth calibration slot that only this board has room for.
 #if defined(DT_FV2) && !defined(DT_FV2_REVC) && !defined(DT_FV3) && !defined(DT_F1)
 #define DT_CAL_EVERYTHING     // Rev.D only: it has the room for a sixth calibration slot
+// DipStick 2.0 for the F V2, Rev.D first: the PORT 2 screens, the resonance marks and the jig.
+// Its receiver has a PORT 2 input (rf.c); the Rev.C has too little flash left for these screens,
+// and the V3's PORT 2 switch is not known yet.
+#define DT_S21
+#define DT_RES_MARK
+#define DT_CHOKE_JIG
 #endif
 // Calibrate on the whole F V2 family from V0.19: what is done shows in green, CLEAR removes one
 // calibration, and a whole range replaces the older ones inside it. The Rev.C and the V3 have no
