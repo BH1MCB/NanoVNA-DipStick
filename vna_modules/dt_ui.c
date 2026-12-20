@@ -97,7 +97,7 @@ enum { A_SMITH, A_RX, A_COAXT, A_COUNT };   // the SWR Chart is on the main menu
 #if defined(DT_FV2)
 #ifdef DT_FV3                     // NanoVNA-F V3: its own version number (the same number is in NANOVNA_F_V2/Makefile)
 #undef DT_FV2_VERSION
-#define DT_FV2_VERSION "V2.0-test1"
+#define DT_FV2_VERSION "V2.0-test2"
 #define DT_FV2_NAME "NanoVNA-F V3 port "
 #elif defined(DT_F1)              // original NanoVNA-F: its own version number (the same number is in NANOVNA_F/Makefile)
 #undef DT_FV2_VERSION
@@ -3566,7 +3566,9 @@ static void dt_ui_input(void) {
     int d = (status & EVT_UP) ? 1 : (status & EVT_DOWN) ? -1 : 0;
     if (DT_CFG_FLAGS & DT_FLAG_ROT_ALT) d = -d;
     if (DT_CFG_FLAGS & DT_FLAG_JOG_REV) d = -d;
+#ifndef DT_FV3
     if (d && dt_jog_sets_value()) d = -d;          // up the list = up the value (issue #315)
+#endif                                             // (the V3's keys are left and right: right is up the value, issue #296)
     if (d) { dt_move(d); dt_jog_hold(d); }
   }
   if (operation_requested & OP_TOUCH) {

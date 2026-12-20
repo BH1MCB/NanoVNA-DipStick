@@ -425,8 +425,11 @@ void rf_set_freq(uint32_t f) {
 }
 
 /* Reference then test port, back to back, both at the same receiver gain. The gain follows the
-   signal: down when a reading comes near the converter's limits, up when both readings are small. */
-static int measure_pair(cf_t *ref, cf_t *dut, uint32_t n, int *lo, int *hi) {
+   signal: down when a reading comes near the converter's limits, up when both readings are small.
+   With thr, PORT 2 is read as well, at that same gain, and counts in the choice: a straight
+   cable puts more on PORT 2 than the reference gets, and read at the reference's gain it ran
+   into the converter's limits (2.0 test 1: every loss came out 3 dB too small, issue #296). */
+static int measure_set(cf_t *ref, cf_t *dut, cf_t *thr, uint32_t n, int *lo, int *hi) {
   int lowered = 0;
   adc_dead = 0;
   for (int tries = 0; ; tries++) {
@@ -437,6 +440,12 @@ static int measure_pair(cf_t *ref, cf_t *dut, uint32_t n, int *lo, int *hi) {
     adc_skip(SETTLE); adc_acc(n, dut, &l2, &h2);
     if (l2 < l1) l1 = l2;
     if (h2 > h1) h1 = h2;
+    if (thr) {
+      sw_port2();
+      adc_skip(SETTLE); adc_acc(n, thr, &l2, &h2);
+      if (l2 < l1) l1 = l2;
+      if (h2 > h1) h1 = h2;
+    }
     if (lo) *lo = l1;
     if (hi) *hi = h1;
     if (adc_dead || tries >= 4) break;
@@ -445,8 +454,10 @@ static int measure_pair(cf_t *ref, cf_t *dut, uint32_t n, int *lo, int *hi) {
     else break;
     sw_gain(gain); rd = adc_wr(); adc_skip(SETTLE_GAIN);
   }
+  if (thr) sw_bridge(SW_DUT);                        /* the receiver is left on the bridge */
   return !adc_dead;
 }
+static int measure_pair(cf_t *ref, cf_t *dut, uint32_t n, int *lo, int *hi) { return measure_set(ref, dut, 0, n, lo, hi); }
 
 void rf_measure(rf_meas_t *m, uint32_t n) {
   m->ok = measure_pair(&m->ref, &m->dut, n, &m->lo, &m->hi);
@@ -463,17 +474,13 @@ int rf_measure_s11(cf_t *g, uint32_t n) {
   return 1;
 }
 
-/* Reflection and transmission, for the PORT 2 screens: reference and test port as above, then
-   PORT 2, all three at the same receiver gain and both results over the same reference. The gain
-   is the one the reference and the reflection settled on, so a weak signal on PORT 2 is read
-   with less range than the stock firmware gets by stepping the gain for it: deep stopbands and
-   very good chokes may read shallower than they are. The receiver is left on the bridge. */
+/* Reflection and transmission, for the PORT 2 screens: reference, test port and PORT 2, all three
+   at one receiver gain, chosen so that none of them reaches the converter's limits, and both
+   results over the same reference. A weak signal on PORT 2 is still read at the gain the stronger
+   readings allow, so deep stopbands and very good chokes may read shallower than they are. */
 int rf_measure_s11_s21(cf_t *g, cf_t *t, uint32_t n) {
   cf_t ref, dut, thr;
-  int ok = measure_pair(&ref, &dut, n, 0, 0);
-  sw_port2();
-  adc_skip(SETTLE); adc_acc(n, &thr, 0, 0);
-  sw_bridge(SW_DUT);
+  int ok = measure_set(&ref, &dut, &thr, n, 0, 0);
   float d = ref.re * ref.re + ref.im * ref.im;
   if (!ok || adc_dead || d <= 0) { g->re = g->im = t->re = t->im = 0; return 0; }
   g->re = (dut.re * ref.re + dut.im * ref.im) / d;

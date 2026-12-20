@@ -31,7 +31,7 @@ ifeq ($(REVC),1)
 VERSION = V0.19-test1
 endif
 OUT     = build/NanoVNA-$(BOARD)_DipStick-$(VERSION)
-V3VERSION = V2.0-test1
+V3VERSION = V2.0-test2
 ifeq ($(V3),1)
 DEFS   := $(filter-out -DDT_FV2_USB,$(DEFS)) -DDT_FV3
 USB     =
