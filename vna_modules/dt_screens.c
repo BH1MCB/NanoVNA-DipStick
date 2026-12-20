@@ -226,7 +226,19 @@ static void soft_keys(const dt_model_t *m) {
     dt_color_t c = main ? T->on_accent : T->accent_text;
     if (m->keys[k][0] == DT_KEY_DOWN[0])    tri_down(x + w / 2, DT_KEYS_Y + DT_KEYS_H / 2, 9, c);
     else if (m->keys[k][0] == DT_KEY_UP[0]) tri_up(x + w / 2, DT_KEYS_Y + DT_KEYS_H / 2, 9, c);
+#ifdef DT_V2
+    // A word too wide for its key (MEASURE in Choke Check's row of five, found on a Rev.D with 2.0
+    // test 1) is drawn in the lighter type, and in the small one if that is still too wide, so it
+    // keeps a margin inside the button. (The H4's keys are left as released; same fault there.)
+    else {
+      const dt_font_t *f = &dt_font_bodyb;
+      if (dt_text_width(f, m->keys[k]) > bw - 10) f = &dt_font_body;
+      if (dt_text_width(f, m->keys[k]) > bw - 10) f = &dt_font_small;
+      dt_text(x + w / 2, DT_KEYS_Y + 11 + (DT_KEYS_H - 36) / 2 + (dt_font_bodyb.height - f->height) / 2, f, c, DT_CENTER, m->keys[k]);
+    }
+#else
     else dt_text(x + w / 2, DT_KEYS_Y + 11 + (DT_KEYS_H - 36) / 2, &dt_font_bodyb, c, DT_CENTER, m->keys[k]);
+#endif
   }
 }
 
