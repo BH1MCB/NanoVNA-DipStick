@@ -26,6 +26,13 @@ CFLAGS  = -mcpu=cortex-m3 -mthumb -O2 -ffunction-sections -fdata-sections -fno-s
           -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -Wno-unused-variable -std=gnu11 $(DEFS) -I. -I.. -I../vna_modules
 LDFLAGS = -T $(LD) -nostartfiles -Wl,--gc-sections -specs=nano.specs -specs=nosys.specs
 SRCS    = dipstick.c hw.c $(RF) $(USB) startup.c dt_fonts_x15.c ../vna_modules/dt_screens.c ../vna_modules/dt_gfx.c
+# Rev.C is built for size, like the H4, Lite and V2_2 (#59, #138, #297): -Os, with the receiver (rf.c),
+# the screen and SPI transfers (hw.c) and pixel drawing (dt_gfx.c) kept at -O2. That leaves 16.5 KB
+# more of Rev.C's 176 KB free (V0.19). Rev.D and the V3 are built as before, in one step.
+ifeq ($(REVC),1)
+FAST    = hw.c $(RF) ../vna_modules/dt_gfx.c
+OBJS    = $(addprefix build/,$(addsuffix .o,$(basename $(notdir $(SRCS)))))
+endif
 VERSION = V2.0-test6
 ifeq ($(REVC),1)
 VERSION = V0.19-test1
@@ -43,7 +50,12 @@ endif
 all: $(OUT).bin
 $(OUT).elf: $(SRCS) callsign.c shell.c usb.h hw.h rf.h otm8009a_init.h lcd_panels.h $(LD) ../vna_modules/dt_ui.c ../vna_modules/dt_analyzer.c
 	@mkdir -p build
+ifeq ($(REVC),1)
+	$(foreach f,$(SRCS),$(CC) $(if $(filter $(f),$(FAST)),$(CFLAGS),$(subst -O2,-Os,$(CFLAGS))) -c $(f) -o build/$(basename $(notdir $(f))).o &&) true
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJS) -lm
+else
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(SRCS) -lm
+endif
 $(OUT).bin: $(OUT).elf
 	$(OBJCOPY) -O binary $< $@
 	$(SIZE) $<
