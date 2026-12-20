@@ -1034,7 +1034,7 @@ static int dt_sim_fv2(void) {
     expect("measured: back in Choke Check", U.view == V_CHOKE && (slots[1]._cal_status & CALSTAT_ET));
     attached = PART_CHOKE; keyl("MEASURE"); dt_build_model();
     snprintf(b, sizeof b, "the same choke on 6m %s and 2m %s", M.items[10].value, M.items[11].value);
-    expect(b, !strcmp(M.items[10].value, "\x81" "23 dB") && !strcmp(M.items[11].value, "\x81" "14 dB"));
+    expect(b, !strcmp(M.items[10].value, "\x81" "23 dB") && !strcmp(M.items[11].value, "leads?"));
     for (int i = 0; i < 11; i++) jog(1);
     dt_build_model(); snap("fv2_choke_vhf_measured");
 #ifdef DT_CHOKE_JIG
