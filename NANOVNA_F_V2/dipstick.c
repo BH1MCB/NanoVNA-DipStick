@@ -112,9 +112,9 @@ typedef struct { freq_t lo, hi; const char *name; } dt_band_t;
 #define DT_BAND_COUNT     26   // with ADS-B 978 and 1090
 // "Custom range", a band whose edges the user types, as on the H4 in DT-2.0 (first on the F V2 in V0.19)
 #define DT_CUSTOM_RANGE
-// DipStick 2.0 on the Rev.D: the PORT 2 screens and the resonance marks (as dt_screens.h, which
-// comes later; the declarations below need them now)
-#if defined(DT_FV2) && !defined(DT_FV2_REVC) && !defined(DT_FV3) && !defined(DT_F1)
+// DipStick 2.0 on the F V2 (Rev.C and Rev.D): the PORT 2 screens and the resonance marks (as dt_screens.h,
+// which comes later; the declarations below need them now)
+#if defined(DT_FV2) && !defined(DT_FV3) && !defined(DT_F1)
 #define DT_S21
 #define DT_RES_MARK
 #endif

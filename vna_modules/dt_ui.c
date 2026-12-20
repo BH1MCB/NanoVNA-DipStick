@@ -103,9 +103,7 @@ enum { A_SMITH, A_RX, A_COAXT, A_COUNT };   // the SWR Chart is on the main menu
 #undef DT_FV2_VERSION
 #define DT_FV2_VERSION "V0.2"
 #define DT_FV2_NAME "NanoVNA-F port "
-#elif defined(DT_FV2_REVC)        // Rev.C: no room for the PORT 2 screens, so it keeps its own number
-#undef DT_FV2_VERSION
-#define DT_FV2_VERSION "V0.19-test1"
+#elif defined(DT_FV2_REVC)        // Rev.C: DipStick 2.0 (fits with #349 size build; no sixth slot / Everything)
 #define DT_FV2_NAME "NanoVNA-F V2 Rev.C "
 #else
 #define DT_FV2_NAME "NanoVNA-F V2 port "
