@@ -28,8 +28,12 @@
  *   Receiver input               PC3 = 1, PC4 PC5 PA1 PA5 = 0: first reading; all five 0: second reading
  *   PA8                          high while measuring (the stock firmware does the same)
  *
- * Not known yet: which of the two readings is the reference and which the test port (taken here as
- * first = reference; a calibration corrects it either way), and the port 2 (S21) switch setting.
+ *   PORT 2 reading               PC3 = 0, PC4 PC5 PA1 PA5 = 1: the third reading stock takes for an S21 trace
+ *
+ * Not known yet: which of the first two readings is the reference and which the test port (taken
+ * here as first = reference). A reflection calibration corrects that either way. The PORT 2 reading
+ * is divided by the reference, so if the guess is wrong, Loss / Gain will show it: an attenuator of
+ * known value reads wrong and changes with what is on PORT 1.
  */
 #include <math.h>
 #include "rf.h"
@@ -273,6 +277,13 @@ static void sw_bridge(int s) {
   PIN_SET(GPIOC, 3, s == SW_REF);
   PIN_LO(GPIOC, 4); PIN_LO(GPIOC, 5); PIN_LO(GPIOA, 1); PIN_LO(GPIOA, 5);
 }
+/* The third reading the stock firmware takes when a trace shows S21 (its routine at 0x0801c648,
+   called from the measuring routine only when a PORT 2 trace is on): PC3 low and the other four
+   high. Never run on a unit from this code. */
+static void sw_port2(void) {
+  PIN_LO(GPIOC, 3);
+  PIN_HI(GPIOC, 4); PIN_HI(GPIOC, 5); PIN_HI(GPIOA, 1); PIN_HI(GPIOA, 5);
+}
 static uint8_t gain;             /* 0 (lowest) .. 3; kept from one point to the next */
 static void sw_gain(int g) { PIN_SET(GPIOC, 1, g & 2); PIN_SET(GPIOC, 2, g & 1); }
 
@@ -449,6 +460,26 @@ int rf_measure_s11(cf_t *g, uint32_t n) {
   if (!ok || d <= 0) { g->re = g->im = 0; return 0; }
   g->re = (dut.re * ref.re + dut.im * ref.im) / d;
   g->im = (dut.im * ref.re - dut.re * ref.im) / d;
+  return 1;
+}
+
+/* Reflection and transmission, for the PORT 2 screens: reference and test port as above, then
+   PORT 2, all three at the same receiver gain and both results over the same reference. The gain
+   is the one the reference and the reflection settled on, so a weak signal on PORT 2 is read
+   with less range than the stock firmware gets by stepping the gain for it: deep stopbands and
+   very good chokes may read shallower than they are. The receiver is left on the bridge. */
+int rf_measure_s11_s21(cf_t *g, cf_t *t, uint32_t n) {
+  cf_t ref, dut, thr;
+  int ok = measure_pair(&ref, &dut, n, 0, 0);
+  sw_port2();
+  adc_skip(SETTLE); adc_acc(n, &thr, 0, 0);
+  sw_bridge(SW_DUT);
+  float d = ref.re * ref.re + ref.im * ref.im;
+  if (!ok || adc_dead || d <= 0) { g->re = g->im = t->re = t->im = 0; return 0; }
+  g->re = (dut.re * ref.re + dut.im * ref.im) / d;
+  g->im = (dut.im * ref.re - dut.re * ref.im) / d;
+  t->re = (thr.re * ref.re + thr.im * ref.im) / d;
+  t->im = (thr.im * ref.re - thr.re * ref.im) / d;
   return 1;
 }
 
