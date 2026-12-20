@@ -71,10 +71,8 @@ at the bottom of the site.
 
 ## The H4 file is a .dfu now. Where is the .bin?
 
-From DT-2.0 (in final testing: the test builds are on the
-[Releases](../../releases) page) the H4 firmware is in
-two parts, with the stock firmware's factory calibration left untouched
-between them. Only a `.dfu` or a `.hex` can carry
+From DT-2.0 the H4 firmware is in two parts, with the stock firmware's factory
+calibration left untouched between them. Only a `.dfu` or a `.hex` can carry
 that, so there is no `.bin`: a `.bin` of both parts would write zeros over the
 factory calibration. The Windows kit installs the `.dfu` for you. With
 dfu-util it is `dfu-util -a 0 -D` and the name of the `.dfu` file, then switch
@@ -109,9 +107,8 @@ No. They are kept in the unit's own memory. On an H4 with an SD slot (hardware
 
 ## My band is not in the lists (4m, 8m, ADS-B, PMR446). How do I measure it?
 
-On the H4, from DT-2.0 (in final testing: the test builds are on the
-[Releases](../../releases) page), with a **Custom range**: a band of your own.
-In Antenna Check press BAND and open the fifth row, Custom range. Type a Start and
+On the H4, from DT-2.0, with a **Custom range**: a band of your own. In
+Antenna Check press BAND and open the fifth row, Custom range. Type a Start and
 an End, then select Use this range. Or tap the boxed TARGET value in Antenna
 Check and type any frequency: if no band has it, DipStick makes a custom range
 5% either side of it. Antenna Check, the charts and Tune Mode all run on it.
@@ -171,7 +168,9 @@ driver at all.
 ## The Windows kit sits at "Don't unplug the H" and never finishes
 
 An install usually takes well under a minute. If the kit is still on "Don't
-unplug the H" after a few minutes, the write has stopped partway. The unit is
+unplug the H" after a few minutes, the write has stopped partway. (The H4 kit
+from DT-2.0 on does not wait for ever: it ends the step after a few minutes
+and says what to do, which is the same as below.) The unit is
 not damaged: its update mode is built into the chip, so an install that did not
 finish can always be done again.
 
@@ -258,15 +257,16 @@ need an RF power meter, or a tinySA with enough attenuation in line.
 
 ## What are Loss / Gain, Filter Check and Choke Check?
 
-The PORT 2 screens, new on the H4 in DT-2.0 (in final testing), under
-**Advanced**. They measure what gets from PORT 1 to PORT 2:
+The PORT 2 screens, new on the H4 in DT-2.0, under **Advanced**. They measure
+what gets from PORT 1 to PORT 2:
 
 - **Loss / Gain**: how many dB a cable, an attenuator, a switch or a small
   preamp loses or adds, as a curve with a marker.
 - **Filter Check**: what kind of filter it is, what your band loses in it and
   where it passes.
-- **Choke Check**: how many dB a common-mode choke blocks on each HF band, with
-  green, yellow or red for good, okay or not effective.
+- **Choke Check**: how many dB a common-mode choke blocks on each HF band and
+  on 6m and 2m, with green, yellow or red for good, okay or not effective. On
+  6m and 2m the test leads matter: JIG measures them and takes them out.
 
 They need a calibration with the THRU step: after OPEN, SHORT and LOAD, join
 PORT 1 to PORT 2 with your cables and press MEASURE. A PORT 2 screen that
