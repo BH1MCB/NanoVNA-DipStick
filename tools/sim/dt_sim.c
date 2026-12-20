@@ -633,7 +633,7 @@ static int dt_sim_v2(void) {
 
   dt_go(V_CAL_SETUP, 0); dt_build_model(); shot("v2_cal_setup");
 #ifdef DT_CAL_EVERYTHING
-  expect("four ranges, the fourth 1 to 3 GHz, then Everything", M.n_items == 5 && !strcmp(M.items[3].label, "1 to 3 GHz") && !strcmp(M.items[4].label, "Everything"));
+  expect("four ranges, the fourth 1 GHz to 3 GHz, then 1 MHz to 1 GHz", M.n_items == 5 && !strcmp(M.items[3].label, "1 GHz to 3 GHz") && !strcmp(M.items[4].label, "1 MHz to 1 GHz (rough)"));
 #else
   expect("four ranges, the fourth 1 to 3 GHz", M.n_items == 4 && !strcmp(M.items[3].label, "1 to 3 GHz"));
 #endif
@@ -830,7 +830,7 @@ static int dt_sim_fv2(void) {
   printf("Calibrate\n");
   dt_go(V_CAL_SETUP, 0); dt_build_model();
 #ifdef DT_CAL_EVERYTHING
-  expect("four ranges, the fourth 1 to 3 GHz, then Everything", M.n_items == 5 && !strcmp(M.items[3].label, "1 to 3 GHz") && !strcmp(M.items[4].label, "Everything"));
+  expect("four ranges, the fourth 1 GHz to 3 GHz, then 1 MHz to 1 GHz", M.n_items == 5 && !strcmp(M.items[3].label, "1 GHz to 3 GHz") && !strcmp(M.items[4].label, "1 MHz to 1 GHz (rough)"));
 #else
   expect("four ranges, the fourth 1 to 3 GHz", M.n_items == 4 && !strcmp(M.items[3].label, "1 to 3 GHz"));
 #endif
@@ -961,21 +961,21 @@ static int dt_sim_fv2(void) {
 #ifdef DT_CAL_EVERYTHING
   printf("Everything, in the sixth slot (Rev.D), and CLEAR\n");
   dt_go(V_CAL_SETUP, 0); dt_build_model();
-  expect("Calibrate: four ranges, Everything, This band only", M.n_items == 6 && !strcmp(M.items[4].label, "Everything") && !strcmp(M.items[5].label, "This band only"));
+  expect("Calibrate: four ranges, Everything, This band only", M.n_items == 6 && !strcmp(M.items[4].label, "1 MHz to 1 GHz (rough)") && !strcmp(M.items[5].label, "This band only"));
   expect("the ranges calibrated here are marked", M.items[0].value_good && M.items[3].value_good && !M.items[4].value_good);
   expect("...and the highlighted one can be cleared", M.keys[3] && !strcmp(M.keys[3], "CLEAR") && M.keys[4] && !strcmp(M.keys[4], "START"));
   dt_render(); expect("the Calibrate list with six rows fits", !dt_gfx_overflow()); snap("fv2_cal_setup_everything");
   expect("slot 5 is empty before", !slot_used[5]);
   { properties_t s4 = slots[4]; bool u4 = slot_used[4];
     fv2_cal(4);
-    expect("Everything saved to slot 5, 1.5 to 1000 MHz", slot_used[5] && slots[5]._cal_frequency0 == 1500000U && slots[5]._cal_frequency1 == 1000000000U);
+    expect("the rough one saved to slot 5, 1 to 1000 MHz", slot_used[5] && slots[5]._cal_frequency0 == 1000000U && slots[5]._cal_frequency1 == 1000000000U);
     expect("the band slot is as it was", slot_used[4] == u4 && (!u4 || !memcmp(&slots[4], &s4, sizeof s4)));
     expect("the four ranges are still there", slot_used[0] && slot_used[1] && slot_used[2] && slot_used[3]); }
   // a range in the gap between HF (to 31 MHz) and VHF/UHF (from 45 MHz): only Everything covers it
   dt_go(V_GROUPS, 0); for (int i = 0; i < DT_GROUPS; i++) jog(1);
   push(); expect("Custom range opens again", U.view == V_CUSTOM);
   U.sel = 0; push(); strcpy(U.kp, "35"); keyl("MHz"); push(); strcpy(U.kp, "40"); keyl("MHz"); dt_build_model();
-  expect("35 to 40 MHz will use Everything", U.view == V_CUSTOM && M.items[2].value && !strcmp(M.items[2].value, "EVERYTHING") && !M.items[2].value_warn);
+  expect("35 to 40 MHz will use Everything", U.view == V_CUSTOM && M.items[2].value && !strcmp(M.items[2].value, "1MHz-1GHz") && !M.items[2].value_warn);
   push(); loop_once(); loop_once(); dt_build_model();
   expect("...and opens in Antenna Check without calibrating first", U.view == V_CHECK && dt_band == DT_BAND_CUSTOM && !M.uncal);
   // CLEAR, twice, removes Everything again

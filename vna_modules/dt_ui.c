@@ -93,7 +93,7 @@ enum { A_SMITH, A_RX, A_COAXT, A_COUNT };   // the SWR Chart is on the main menu
 #else
 #define DT_VERSION "DT-2.0"       // shown on the H4's About screen (keep main.c's "info" text in step)
 #endif
-#define DT_FV2_VERSION "V2.0-test1"    // the NanoVNA-F V2 Rev.D: DipStick 2.0 (the same number is in NANOVNA_F_V2/Makefile)
+#define DT_FV2_VERSION "V2.0-test2"    // the NanoVNA-F V2 Rev.D: DipStick 2.0 (the same number is in NANOVNA_F_V2/Makefile)
 #if defined(DT_FV2)
 #ifdef DT_FV3                     // NanoVNA-F V3: its own version number (the same number is in NANOVNA_F_V2/Makefile)
 #undef DT_FV2_VERSION
@@ -178,7 +178,9 @@ static const dt_calrange_t dt_cal_ranges[] = {
 #ifdef DT_CAL_EVERYTHING
   // A port with room for a sixth slot (the F V2 Rev.D): the rough calibration over 1.5 to 1000 MHz, as on
   // the H4. Slots 0 to 4 stay where they were, so calibrations made before are still good.
-  {"EVERYTHING", "1.5\x83" "1000 MHz", 1500000, 1000000000, 5},
+  // On a unit that goes to 3 GHz it is not "everything": it is named for what it covers, from 1 MHz, and
+  // the 1 to 3 GHz range beside it covers the rest (asked for on the first Rev.D that ran it).
+  {"1MHz-1GHz", "1\x83" "1000 MHz", 1000000, 1000000000, 5},
 #endif
 };
 #ifdef DT_CAL_EVERYTHING
@@ -770,7 +772,11 @@ static const char *dt_help_text(uint8_t view) {
   case V_CUSTOM:   return "#CUSTOM RANGE\nA band of your own, for a frequency that is not in the lists. Tap Start and End to type them, then Use this range.\n"
                           "Antenna Check, the charts and Tune Mode then work on it, and the sweep shows exactly what you typed.\n"
                           "#CALIBRATION\nIt uses a calibration that covers the whole range. If none does, Calibrate opens, with This band only for just this range.\n"
+#if defined(DT_V2) && defined(DT_CAL_EVERYTHING)   // (a port without it still has the line below: to be dropped with its next test file)
+                          "Or calibrate 1 MHz to 1 GHz once: any range inside it then opens without that, with rough readings.\n"
+#else
                           "Or calibrate Everything once: any range from 1.5 to 1000 MHz then opens without that, with rough readings.\n"
+#endif
                           "One range is kept, also when the unit is off. In Antenna Check the arrows step to the amateur band above or below it.";
 #endif
   case V_SETTINGS: return "#SETTINGS\nReference 75 " OHM " is for TV coax and 75 " OHM " antennas: SWR and the Smith chart are worked out against 75 " OHM ". Calibrate with your normal 50 " OHM " LOAD as usual.\n"
@@ -997,9 +1003,16 @@ static void dt_build_model(void) {
     if (dt_band >= 0) { M.items[DT_CAL_PRESETS].label = "This band only"; M.items[DT_CAL_PRESETS].value = dt_bands[dt_band].name; M.n_items = DT_CAL_PRESETS + 1; }
     M.note = "You need the OPEN, SHORT and LOAD from the kit. Takes about a minute, and every band in the range is then ready to measure.";
 #ifdef DT_CAL_EVERYTHING
+#ifdef DT_V2
+    M.items[3].label = "1 GHz to 3 GHz";
+    M.items[DT_CAL_WIDE].label = "1 MHz to 1 GHz (rough)";
+    if (U.sel == DT_CAL_WIDE)
+      M.note = "One rough calibration from 1 to 1000 MHz. DipStick uses it only where none of the others reaches, so custom ranges open without calibrating.";
+#else
     M.items[DT_CAL_WIDE].label = "Everything";
     if (U.sel == DT_CAL_WIDE)
       M.note = "One rough calibration from 1.5 to 1000 MHz. DipStick uses it only where none of the others reaches, so custom ranges open without calibrating.";
+#endif
 #endif
 #ifdef DT_CAL_MANAGE
     // What is already done: a range calibrated on this unit shows in green, and the note says so

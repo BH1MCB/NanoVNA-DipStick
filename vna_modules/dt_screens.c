@@ -1025,7 +1025,11 @@ static void build_cal_done(const dt_model_t *m) {
 #ifdef DT_CAL_EVERYTHING
   if (m->cal_rough)
     wrap(18, y, DT_W - 36, &dt_font_body, T->para,
+#ifdef DT_V2
+         "DipStick uses this one wherever no other calibration reaches, so any range from 1 to 1000 MHz now opens without calibrating. "
+#else
          "DipStick uses this one wherever no other calibration reaches, so any range from 1.5 to 1000 MHz now opens without calibrating. "
+#endif
          "It is rough: its points are 5 MHz apart. For accurate readings, calibrate the range or the band as well.", 18);
   else
 #endif
