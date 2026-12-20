@@ -108,8 +108,8 @@ typedef struct { freq_t lo, hi; const char *name; } dt_band_t;
 #ifdef DT_FV2
 #define DT_CUSTOM_RANGE         // as NANOVNA_F_V2/dipstick.c: the F V2 family has the custom range from V0.19
 #endif
-#if defined(DT_FV2) && !defined(DT_FV2_REVC) && !defined(DT_FV3) && !defined(DT_F1)
-#define DT_S21                  // the F V2 Rev.D from 2.0: the PORT 2 screens (as dt_screens.h, which comes later)
+#if defined(DT_FV2) && !defined(DT_FV3) && !defined(DT_F1)
+#define DT_S21                  // the F V2 Rev.C and Rev.D from 2.0: the PORT 2 screens (as dt_screens.h, which comes later)
 #define DT_RES_MARK
 #endif
 #ifdef DT_CUSTOM_RANGE
