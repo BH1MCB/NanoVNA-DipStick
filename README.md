@@ -23,14 +23,14 @@ installer at nanovna-dipstick.com, are run by their own authors.
 | **NanoVNA-H4** (4" screen) | **Yes** | [DT-2.01](../../releases/tag/DT-2.01) | [Install it on an H4](#install) |
 | **NanoVNA-H** (2.8" screen) | **Yes.** It is called DipStick Lite | [Lite 0.16](../../releases/tag/lite-0.16). In testing: [0.18 test 4](../../releases/tag/lite-0.18-test4) | [Install DipStick Lite](#dipstick-lite-for-the-28-nanovna-h) |
 | **NanoVNA-F V2** | Yes, but still experimental | [V0.17](../../releases/tag/fv2-0.17). In testing: Rev.D [2.0 test 8](../../releases/tag/fv2-2.0-test8), Rev.C [2.0 test 2](../../releases/tag/fv2-revc-2.0-test2) | [Read this first](#other-hardware-nanovna-f-v2-experimental) |
-| **NanoVNA-F V3** | Yes, but still experimental | [V0.3 test 1](../../releases/tag/fv3-0.3-test1). In testing: [2.0 test 2](../../releases/tag/fv3-2.0-test2) | [Read this first](NANOVNA_F_V2/README.md#nanovna-f-v3-experimental-build) |
+| **NanoVNA-F V3** | Yes. Two V3s have passed it; nobody on the project owns one | [2.0](../../releases/tag/fv3-2.0) | [Read this first](NANOVNA_F_V2/README.md#nanovna-f-v3-experimental-build) |
 | **NanoVNA-F** (the original) or **DeepVNA 101** | Yes, but still experimental | [V0.2](../../releases/tag/f-0.2) | [Read this first](#other-hardware-the-original-nanovna-f-experimental) |
 | **SAA-2N** (NanoVNA V2_2) | Yes, ukbodypilot's port. A first test file is out here | In testing: [2.0 test 2](../../releases/tag/saa2n-2.0-test2), not yet run on a unit | [Read this first](#other-hardware-nanovna-v2_2-saa-2n) |
 | **LiteVNA 64** | A test file, still experimental | In testing: [2.0 test 1](../../releases/tag/litevna64-2.0-test1), not yet run on a unit. Before it: [V0.1 test 1](../../releases/tag/litevna64-0.1-test1) | [Read this first](../../releases/tag/litevna64-2.0-test1) |
 | **NanoVNA-H4 PLUS** | Not yet | None | [Follow it here](../../issues/223) |
 | Anything else | No | | |
 
-DipStick 2.0 (the PORT 2 screens and Custom range) is released on the H4 only.
+DipStick 2.0 (the PORT 2 screens and Custom range) is released on the H4 and the NanoVNA-F V3.
 On the other units it is in testing or not built yet.
 
 Not sure which one you have? The name is printed on the back of the unit, and
@@ -94,7 +94,7 @@ everything works counts as much as a bug report.
 | A 2.8" H | Try [Lite 0.18 test 4](../../releases/tag/lite-0.18-test4) | [#218](../../issues/218) |
 | A NanoVNA-F V2 with a Rev.D board | Try [DipStick 2.0 test 8](../../releases/tag/fv2-2.0-test8), the F V2 build with the PORT 2 screens. One Rev.D has passed it, and a second is what it needs: read its notes first | [#187](../../issues/187) |
 | A NanoVNA-F V2 with a Rev.C or C3 board | Try [Rev.C 2.0 test 2](../../releases/tag/fv2-revc-2.0-test2): the PORT 2 screens, and corrected readings. Tell us your screen ID with the result | [#187](../../issues/187) |
-| A NanoVNA-F V3 | Try [2.0 test 2](../../releases/tag/fv3-2.0-test2), with the PORT 2 screens. One V3 has passed it, and a second is what it needs | [#296](../../issues/296) |
+| A NanoVNA-F V3 | [2.0](../../releases/tag/fv3-2.0) is released, with the PORT 2 screens. Only LMX-type V3s have reported so far: a MAX-type report is welcome | A [new issue](../../issues/new/choose) |
 | An original NanoVNA-F or a DeepVNA 101 | Run [V0.2](../../releases/tag/f-0.2) and say what works. Colors inverted? Run the [check file](../../releases/tag/f-check-1) | [#52](../../issues/52) |
 | A LiteVNA 64 | Try [2.0 test 1](../../releases/tag/litevna64-2.0-test1), after reading its warning about going back to the stock firmware. It has not run on a unit yet | [#25](../../issues/25) |
 | An H4 PLUS | Say you would run a test file when there is one | [#223](../../issues/223) |
@@ -241,8 +241,9 @@ the PORT 2 measuring is new code, so read a build's notes before you try it.
 
 **User manual:** [DipStick for NanoVNA-F V2 User Manual (PDF)](doc/DipStick-FV2-User-Manual.pdf).
 
-**NanoVNA-F V3:** there is an experimental build for it,
-`NanoVNA-FV3_DipStick-V0.2.bin`, as a pre-release. Nobody on the project has a
+**NanoVNA-F V3:** [DipStick 2.0 for the V3](../../releases/tag/fv3-2.0) is released,
+with the PORT 2 screens and Custom range, after two real V3s passed its test
+build (Supergoldfish101 and Brunas, issue #296). Nobody on the project has a
 V3: it was written from what the V3's stock firmware sends to its chips and
 checked against that firmware in an emulator. The first build, V0.1, has run on
 one real V3 (a Rev.B board with MAX-type synthesizers, screen ID 008000, tested
