@@ -598,6 +598,7 @@ static void ui_mode_normal(void) { ui_mode = UI_NORMAL; }
 //------------------------------------------------------------------------------
 // Battery, screen
 //------------------------------------------------------------------------------
+#define DT_FV2_BAT_DROP_MV 300      // the diode between the cell and the point the F V2 family measures
 static int adc_vbat_read(void) {
   static uint32_t next; static int mv;
   uint32_t t = now_ms();
@@ -615,7 +616,9 @@ static int adc_vbat_read(void) {
     // load, and one eleventh of that is near the converter's step). Average over about 16 seconds.
     mv = mv ? (mv * 7 + now_mv + 4) / 8 : now_mv;
 #else
-    mv = pin * 2;                                    // PC0 sees half the battery
+    // PC0 sees half of what is behind a diode, about 0.3 V under the cell: a full cell read 3.83 to
+    // 3.92 V on three units (two F V2 and an F V3), so the gauge stopped at 70 to 80% (issues #192, #296)
+    mv = pin * 2 + DT_FV2_BAT_DROP_MV;
 #endif
     next = t + 2000;
   }
@@ -821,7 +824,11 @@ static int sh_measure(uint32_t hz, int mask, float s11[2], float s21[2]) {
 static int  sh_ui_points(void) { return sweep_points; }
 static uint32_t sh_ui_freq(int i) { return getFrequency(i); }
 static void sh_ui_data(int ch, int i, float v[2]) { v[0] = measured[ch][i][0]; v[1] = measured[ch][i][1]; }
+#ifdef DT_F1
 static int  sh_vbat_mv(void) { return bat_pin_mv() * 2; }   // PC0 sees half the battery
+#else
+static int  sh_vbat_mv(void) { return bat_pin_mv() * 2 + DT_FV2_BAT_DROP_MV; }   // as adc_vbat_read()
+#endif
 static void sh_gain(int g) { (void)g; }
 static int sh_raw(uint32_t hz, int db10[3], int lo[3], int hi[3]) { (void)hz; (void)db10; (void)lo; (void)hi; return 0; }
 static void sh_busy(void) { usb_poll(); }

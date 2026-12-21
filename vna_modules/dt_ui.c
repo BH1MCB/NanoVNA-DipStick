@@ -93,7 +93,7 @@ enum { A_SMITH, A_RX, A_COAXT, A_COUNT };   // the SWR Chart is on the main menu
 #else
 #define DT_VERSION "DT-2.0"       // shown on the H4's About screen (keep main.c's "info" text in step)
 #endif
-#define DT_FV2_VERSION "V2.0-test6"    // the NanoVNA-F V2 Rev.D: DipStick 2.0 (the same number is in NANOVNA_F_V2/Makefile)
+#define DT_FV2_VERSION "V2.0-test7"    // the NanoVNA-F V2 Rev.D: DipStick 2.0 (the same number is in NANOVNA_F_V2/Makefile)
 #if defined(DT_FV2)
 #ifdef DT_FV3                     // NanoVNA-F V3: its own version number (the same number is in NANOVNA_F_V2/Makefile)
 #undef DT_FV2_VERSION
@@ -105,7 +105,7 @@ enum { A_SMITH, A_RX, A_COAXT, A_COUNT };   // the SWR Chart is on the main menu
 #define DT_FV2_NAME "NanoVNA-F port "
 #elif defined(DT_FV2_REVC)        // Rev.C: DipStick 2.0 (fits with #349 size build; no sixth slot / Everything)
 #undef DT_FV2_VERSION
-#define DT_FV2_VERSION "V2.0-test1"   // the Rev.C counts its own 2.0 test builds
+#define DT_FV2_VERSION "V2.0-test2"   // the Rev.C counts its own 2.0 test builds
 #define DT_FV2_NAME "NanoVNA-F V2 Rev.C "
 #else
 #define DT_FV2_NAME "NanoVNA-F V2 port "
@@ -3566,7 +3566,11 @@ static void dt_ui_input(void) {
     int d = (status & EVT_UP) ? 1 : (status & EVT_DOWN) ? -1 : 0;
     if (DT_CFG_FLAGS & DT_FLAG_ROT_ALT) d = -d;
     if (DT_CFG_FLAGS & DT_FLAG_JOG_REV) d = -d;
+#if !defined(DT_FV2) || defined(DT_F1)
     if (d && dt_jog_sets_value()) d = -d;          // up the list = up the value (issue #315)
+#endif
+    // Not on the F V2 family: its "jog" is a row of keys under the screen, and the right key has to
+    // move a marker right and raise a value, as it did before #315 (found by chrismyers2000, issue #187)
     if (d) { dt_move(d); dt_jog_hold(d); }
   }
   if (operation_requested & OP_TOUCH) {
