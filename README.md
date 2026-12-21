@@ -26,7 +26,7 @@ installer at nanovna-dipstick.com, are run by their own authors.
 | **NanoVNA-F V3** | Yes, but still experimental | [V0.3 test 1](../../releases/tag/fv3-0.3-test1). In testing: [2.0 test 2](../../releases/tag/fv3-2.0-test2) | [Read this first](NANOVNA_F_V2/README.md#nanovna-f-v3-experimental-build) |
 | **NanoVNA-F** (the original) or **DeepVNA 101** | Yes, but still experimental | [V0.2](../../releases/tag/f-0.2) | [Read this first](#other-hardware-the-original-nanovna-f-experimental) |
 | **SAA-2N** (NanoVNA V2_2) | Yes, ukbodypilot's port. A first test file is out here | In testing: [2.0 test 2](../../releases/tag/saa2n-2.0-test2), not yet run on a unit | [Read this first](#other-hardware-nanovna-v2_2-saa-2n) |
-| **LiteVNA 64** | A first test file, still experimental | [V0.1 test 1](../../releases/tag/litevna64-0.1-test1) | [Read this first](../../releases/tag/litevna64-0.1-test1) |
+| **LiteVNA 64** | A test file, still experimental | In testing: [2.0 test 1](../../releases/tag/litevna64-2.0-test1), not yet run on a unit. Before it: [V0.1 test 1](../../releases/tag/litevna64-0.1-test1) | [Read this first](../../releases/tag/litevna64-2.0-test1) |
 | **NanoVNA-H4 PLUS** | Not yet | None | [Follow it here](../../issues/223) |
 | Anything else | No | | |
 
@@ -96,7 +96,7 @@ everything works counts as much as a bug report.
 | A NanoVNA-F V2 with a Rev.C or C3 board | Try [Rev.C 2.0 test 2](../../releases/tag/fv2-revc-2.0-test2): the PORT 2 screens, and corrected readings. Tell us your screen ID with the result | [#187](../../issues/187) |
 | A NanoVNA-F V3 | Try [2.0 test 2](../../releases/tag/fv3-2.0-test2), with the PORT 2 screens. One V3 has passed it, and a second is what it needs | [#296](../../issues/296) |
 | An original NanoVNA-F or a DeepVNA 101 | Run [V0.2](../../releases/tag/f-0.2) and say what works. Colors inverted? Run the [check file](../../releases/tag/f-check-1) | [#52](../../issues/52) |
-| A LiteVNA 64 | Try [V0.1 test 1](../../releases/tag/litevna64-0.1-test1), after reading its warning about going back to the stock firmware | [#25](../../issues/25) |
+| A LiteVNA 64 | Try [2.0 test 1](../../releases/tag/litevna64-2.0-test1), after reading its warning about going back to the stock firmware. It has not run on a unit yet | [#25](../../issues/25) |
 | An H4 PLUS | Say you would run a test file when there is one | [#223](../../issues/223) |
 
 How to report a test, in plain steps: [RELEASING.md](RELEASING.md).
@@ -806,7 +806,7 @@ What DipStick builds on, and under which licence:
 | FatFs (SD card) | FatFs licence (BSD style) | `FatFs/` |
 | The original NanoVNA-F's radio code, from the maker's public source | GPL v3 or later | `NANOVNA_F/` |
 | NanoVNA V2 port (ukbodypilot) | see [NANOVNA_V2/README.md](NANOVNA_V2/README.md#licences-and-credits) | `NANOVNA_V2/` |
-| AetherVNA by the AetherSDR project: the hardware layer of the LiteVNA 64 test build | GPL v3 or later | `LITEVNA64/aether/` on the `litevna64-test1` branch |
+| AetherVNA by the AetherSDR project: the hardware layer of the LiteVNA 64 test build | GPL v3 or later | `LITEVNA64/aether/` on the `litevna64-20-test1` branch |
 | Text: Atkinson Hyperlegible by the Braille Institute, Ohm sign from DejaVu Sans | SIL Open Font License 1.1 | `vna_modules/FONTS-LICENSE.md` |
 
 **The Windows kits** also contain two programs that are not part of DipStick,
