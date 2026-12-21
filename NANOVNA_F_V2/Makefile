@@ -1,7 +1,7 @@
 # DipStick for the NanoVNA-F V2 (Artery AT32F403A). Bare metal: needs only arm-none-eabi-gcc.
 #   make            -> build/NanoVNA-FV2_DipStick-$(VERSION).bin         (Rev.D)
 #   make REVC=1     -> build/NanoVNA-FV2-RevC_DipStick-$(VERSION).bin    (Rev.C)
-#   make V3=1       -> build/NanoVNA-FV3_DipStick-$(V3VERSION).bin        (NanoVNA-F V3: has run on one real unit so far)
+#   make V3=1       -> build/NanoVNA-FV3_DipStick-$(V3VERSION).bin        (NanoVNA-F V3: V0.2 has run on six real units)
 # To install: rename the file to update.bin, power on holding the middle key, copy it to the drive
 # that appears, power off and on. (The unit's bootloader only looks for a file called update.bin.)
 CC      = arm-none-eabi-gcc
@@ -38,7 +38,7 @@ ifeq ($(REVC),1)
 VERSION = V2.0-test2
 endif
 OUT     = build/NanoVNA-$(BOARD)_DipStick-$(VERSION)
-V3VERSION = V0.2
+V3VERSION = V2.0-test2
 ifeq ($(V3),1)
 DEFS   := $(filter-out -DDT_FV2_USB,$(DEFS)) -DDT_FV3
 USB     =

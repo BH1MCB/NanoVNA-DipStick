@@ -6,13 +6,14 @@
 #pragma once
 #include "dt_gfx.h"
 
-// The F V2 Rev.D from V0.19: Everything, in a sixth calibration slot that only this board has room for.
-#if defined(DT_FV2) && !defined(DT_FV2_REVC) && !defined(DT_FV3) && !defined(DT_F1)
-#define DT_CAL_EVERYTHING     // Rev.D only: it has the room for a sixth calibration slot
+// The F V2 Rev.D from V0.19, and the F V3: the rough wide range, in a sixth calibration slot.
+#if defined(DT_FV2) && !defined(DT_FV2_REVC) && !defined(DT_F1)
+#define DT_CAL_EVERYTHING     // not the Rev.C: no room there for a sixth calibration slot
 #endif
-// DipStick 2.0 for the F V2 (Rev.C and Rev.D): the PORT 2 screens, the resonance marks and the jig.
-// Rev.C fits them now that #349 builds it for size; the V3's PORT 2 switch is not known yet.
-#if defined(DT_FV2) && !defined(DT_FV3) && !defined(DT_F1)
+// DipStick 2.0 for the F V2 (Rev.C and Rev.D) and the F V3: the PORT 2 screens, the resonance marks
+// and the jig. Rev.C fits them now that #349 builds it for size; the V3's receiver has a PORT 2
+// input too (rf_v3.c).
+#if defined(DT_FV2) && !defined(DT_F1)
 #define DT_S21
 #define DT_RES_MARK
 #define DT_CHOKE_JIG

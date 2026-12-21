@@ -34,10 +34,10 @@ typedef uint32_t freq_t;
 typedef uint32_t systime_t;
 #define SWEEP_POINTS_MAX 201
 #define SWEEP_POINTS_MIN 21
-#if defined(DT_FV2) && !defined(DT_FV2_REVC) && !defined(DT_FV3) && !defined(DT_F1)
-#define SAVEAREA_MAX 6                      // Rev.D: its second flash bank has the room. The sixth slot is Everything's
+#if defined(DT_FV2) && !defined(DT_FV2_REVC) && !defined(DT_F1)
+#define SAVEAREA_MAX 6                      // Rev.D (second flash bank) and the V3 (hw.h): the sixth slot is the rough range's
 #else
-#define SAVEAREA_MAX 5                      // Rev.C and the V3: the stock firmware's settings start right after slot 4
+#define SAVEAREA_MAX 5                      // Rev.C: the stock firmware's settings start right after slot 4
 #endif
 #define TRACES_MAX 4
 #define LCD_WIDTH 480                       // the layout grid on its side: touch_position() answers in this
@@ -112,9 +112,9 @@ typedef struct { freq_t lo, hi; const char *name; } dt_band_t;
 #define DT_BAND_COUNT     26   // with ADS-B 978 and 1090
 // "Custom range", a band whose edges the user types, as on the H4 in DT-2.0 (first on the F V2 in V0.19)
 #define DT_CUSTOM_RANGE
-// DipStick 2.0 on the F V2 (Rev.C and Rev.D): the PORT 2 screens and the resonance marks (as dt_screens.h,
-// which comes later; the declarations below need them now)
-#if defined(DT_FV2) && !defined(DT_FV3) && !defined(DT_F1)
+// DipStick 2.0 on the F V2 (Rev.C and Rev.D) and the F V3: the PORT 2 screens and the resonance marks
+// (as dt_screens.h, which comes later; the declarations below need them now)
+#if defined(DT_FV2) && !defined(DT_F1)
 #define DT_S21
 #define DT_RES_MARK
 #endif
@@ -348,7 +348,12 @@ static void apply_cal(float d[2], float c[3][2]) {
   // gives the mirror image of the true reflection: turn it back here. Raw and saved calibration
   // data are left as they are, so calibrations taken with earlier builds stay good.
   d[1] = -d[1];
-#elif defined(DT_FV2) && !defined(DT_FV3) && !defined(DT_F1)
+#elif defined(DT_FV3)
+  // NanoVNA-F V3: mirrored too (issue #53: inductive and capacitive read swapped against a
+  // NanoVNA-H on the same antenna). The first mixer's signal is always above the test signal, so
+  // the mirror is the same at all frequencies. Calibrations taken with V0.2 stay good.
+  d[1] = -d[1];
+#elif defined(DT_FV2) && !defined(DT_F1)
   if (revd_mirror) d[1] = -d[1];          // Rev.D: as Rev.C above (#192, #187)
 #endif
 }
@@ -442,6 +447,9 @@ static bool sweep(bool break_on_operation) {
         else cal_term(ETERM_ET, k, t, e);
         float re = th.re * e[0] - th.im * e[1];
         th.im = th.re * e[1] + th.im * e[0]; th.re = re;
+#ifdef DT_FV3
+        th.im = -th.im;                     // the V3 reads phase mirrored (apply_cal): the calibrated S21 is turned back too
+#endif
       }
       measured[1][i][0] = th.re; measured[1][i][1] = th.im;
     } else
@@ -598,7 +606,11 @@ static void ui_mode_normal(void) { ui_mode = UI_NORMAL; }
 //------------------------------------------------------------------------------
 // Battery, screen
 //------------------------------------------------------------------------------
+#ifdef DT_FV3
+#define DT_FV2_BAT_DROP_MV 0        // the V3's released 2.0 file has no correction; its gauge is still to be put right (#296)
+#else
 #define DT_FV2_BAT_DROP_MV 300      // the diode between the cell and the point the F V2 family measures
+#endif
 static int adc_vbat_read(void) {
   static uint32_t next; static int mv;
   uint32_t t = now_ms();

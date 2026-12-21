@@ -77,7 +77,13 @@ void spi_flash_read(uint32_t addr, uint8_t *buf, uint32_t len);
 /* One band of screen pixels, w x h at (x, y); each pixel has its two bytes swapped (as the SPI screens want) */
 void lcd_blit_swapped(int x, int y, int w, int h, const uint16_t *px);
 /* Where settings and calibrations live, 2 KB sectors. Both return 1 when the flash reads back right. */
-#if defined(DT_FV2_REVC) || defined(DT_FV3)
+#if defined(DT_FV3)
+/* The V3's stock firmware keeps its settings in files, not in this chip, and its own image runs to
+   0x08049B84, so the chip has at least 512 KB. From 2.0 the program may be 224 KB (link_v3.ld), and
+   what is kept sits well above it: six calibrations. (Up to V0.3 it was at 0x0803C000, five.) */
+#define FLASH2_BASE   0x08060000u
+#define FLASH2_SIZE   0xD000u
+#elif defined(DT_FV2_REVC)
 #define FLASH2_BASE   0x0803C000u       /* no second bank: the space after the program (see link_revc.ld) */
 #define FLASH2_SIZE   0xB000u           /* just what dipstick.c uses; the stock settings start at 0x08048000 */
 #else
