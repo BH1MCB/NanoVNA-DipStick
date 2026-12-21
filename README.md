@@ -25,7 +25,7 @@ installer at nanovna-dipstick.com, are run by their own authors.
 | **NanoVNA-F V2** | Yes, but still experimental | [V0.17](../../releases/tag/fv2-0.17). In testing: Rev.D [2.0 test 8](../../releases/tag/fv2-2.0-test8), Rev.C [2.0 test 2](../../releases/tag/fv2-revc-2.0-test2) | [Read this first](#other-hardware-nanovna-f-v2-experimental) |
 | **NanoVNA-F V3** | Yes, but still experimental | [V0.3 test 1](../../releases/tag/fv3-0.3-test1). In testing: [2.0 test 2](../../releases/tag/fv3-2.0-test2) | [Read this first](NANOVNA_F_V2/README.md#nanovna-f-v3-experimental-build) |
 | **NanoVNA-F** (the original) or **DeepVNA 101** | Yes, but still experimental | [V0.2](../../releases/tag/f-0.2) | [Read this first](#other-hardware-the-original-nanovna-f-experimental) |
-| **SAA-2N** (NanoVNA V2_2) | Yes, ukbodypilot's port. Official support here is on the way | None here yet | [Read this first](#other-hardware-nanovna-v2_2-saa-2n) |
+| **SAA-2N** (NanoVNA V2_2) | Yes, ukbodypilot's port. A first test file is out here | In testing: [2.0 test 2](../../releases/tag/saa2n-2.0-test2), not yet run on a unit | [Read this first](#other-hardware-nanovna-v2_2-saa-2n) |
 | **LiteVNA 64** | A first test file, still experimental | [V0.1 test 1](../../releases/tag/litevna64-0.1-test1) | [Read this first](../../releases/tag/litevna64-0.1-test1) |
 | **NanoVNA-H4 PLUS** | Not yet | None | [Follow it here](../../issues/223) |
 | Anything else | No | | |
@@ -291,13 +291,16 @@ port now lives in this repository as well, in [`NANOVNA_V2/`](NANOVNA_V2/)
 [ukbodypilot/NanoVNA-V2-DipStick](https://github.com/ukbodypilot/NanoVNA-V2-DipStick/releases),
 and report its bugs there.
 
-**Official support here is on the way.** The V2 firmware uses a small library,
-mculib, that has no license, so nothing built with it can be released from this
-repository. DipStick is rewriting those parts as its own GPL code, one piece at
-a time, each checked against the original: everything but the DMA sampling is
-done ([progress](https://github.com/HamRadioDude/NanoVNA-DipStick/blob/v2-own-libs/NANOVNA_V2/hal/README.md)).
-When it is finished, a test file goes out here for ukbodypilot and every SAA-2N
-owner to try, with ukbodypilot credited as the port's author.
+**A first test file is out here:**
+[DipStick 2.0 test 2 for the SAA-2N](https://github.com/HamRadioDude/NanoVNA-DipStick/releases/tag/saa2n-2.0-test2).
+The V2 firmware was written against a small library, mculib, that has no
+license, so nothing built with it could be released from this repository.
+DipStick has rewritten those parts as its own GPL code, each checked against
+the original, and this file is built without mculib
+([details](https://github.com/HamRadioDude/NanoVNA-DipStick/blob/saa2n-own-libs/NANOVNA_V2/hal/README.md)).
+**It has not run on a real unit yet.** The rewritten part carries every
+measurement and the screen, so unless you are comfortable going back to
+ukbodypilot's file, wait for the first report. ukbodypilot is the port's author.
 
 ### Other community ports
 
