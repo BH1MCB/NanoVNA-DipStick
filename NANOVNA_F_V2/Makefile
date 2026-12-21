@@ -33,7 +33,7 @@ ifeq ($(REVC),1)
 FAST    = hw.c $(RF) ../vna_modules/dt_gfx.c
 OBJS    = $(addprefix build/,$(addsuffix .o,$(basename $(notdir $(SRCS)))))
 endif
-VERSION = V2.0-test7
+VERSION = V2.0-test8
 ifeq ($(REVC),1)
 VERSION = V2.0-test2
 endif

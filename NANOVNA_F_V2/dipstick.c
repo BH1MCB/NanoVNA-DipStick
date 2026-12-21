@@ -349,7 +349,7 @@ static void apply_cal(float d[2], float c[3][2]) {
   // data are left as they are, so calibrations taken with earlier builds stay good.
   d[1] = -d[1];
 #elif defined(DT_FV2) && !defined(DT_FV3) && !defined(DT_F1)
-  if (revd_mirror) d[1] = -d[1];          // Rev.D with screen 00 80 00: as Rev.C above (#192)
+  if (revd_mirror) d[1] = -d[1];          // Rev.D: as Rev.C above (#192, #187)
 #endif
 }
 #if !defined(DT_FV3) && !defined(DT_F1)    // the F V3's own source switch-over is left for an F V3 owner to confirm
@@ -901,7 +901,11 @@ int main(void) {
   lcd_init();
   dt_fv2_set_lcd(lcd_id);
 #if defined(DT_FV2) && !defined(DT_FV2_REVC) && !defined(DT_FV3) && !defined(DT_F1)
-  revd_mirror = lcd_id[0] == 0x00 && lcd_id[1] == 0x80 && lcd_id[2] == 0x00;
+  // Every Rev.D, as every Rev.C. It was first turned back for screen 00 80 00 only (#192), on the
+  // belief that the 00 40 00 board this file was written on read correctly. That board was then
+  // checked (issue #187): an open 0.6 m jumper sat above the Smith chart's middle line on 20m and
+  // below it on 2m, the mirror image of the truth, and Cable Check read 0.00 ft.
+  revd_mirror = true;
 #endif
   time_init();
   bat_init();
