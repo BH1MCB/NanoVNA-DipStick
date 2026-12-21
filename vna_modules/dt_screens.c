@@ -230,7 +230,19 @@ static void soft_keys(const dt_model_t *m) {
     dt_color_t c = main ? T->on_accent : T->accent_text;
     if (m->keys[k][0] == DT_KEY_DOWN[0])    tri_down(x + w / 2, DT_KEYS_Y + DT_KEYS_H / 2, 9, c);
     else if (m->keys[k][0] == DT_KEY_UP[0]) tri_up(x + w / 2, DT_KEYS_Y + DT_KEYS_H / 2, 9, c);
+#ifdef DT_V2
+    // A word too wide for its key (MEASURE in Choke Check's row of five, found on a Rev.D with 2.0
+    // test 1) is drawn in the lighter type, and in the small one if that is still too wide, so it
+    // keeps a margin inside the button. (The H4's keys are left as released; same fault there.)
+    else {
+      const dt_font_t *f = &dt_font_bodyb;
+      if (dt_text_width(f, m->keys[k]) > bw - 10) f = &dt_font_body;
+      if (dt_text_width(f, m->keys[k]) > bw - 10) f = &dt_font_small;
+      dt_text(x + w / 2, DT_KEYS_Y + 11 + (DT_KEYS_H - 36) / 2 + (dt_font_bodyb.height - f->height) / 2, f, c, DT_CENTER, m->keys[k]);
+    }
+#else
     else dt_text(x + w / 2, DT_KEYS_Y + 11 + (DT_KEYS_H - 36) / 2, &dt_font_bodyb, c, DT_CENTER, m->keys[k]);
+#endif
   }
 }
 
@@ -347,9 +359,9 @@ int dt_stars(float swr) {                               // by the SWR as shown, 
 static void rating(int x_right, int y, int s, int n) {
   int pitch = s + s / 2 - 1;                           // 14 px squares step 20, 9 px ones step 12
   int x = x_right - 4 * pitch - s;
-#ifndef DT_V2
+#if !defined(DT_V2) || (defined(DT_FV2) && !defined(DT_F1) && !defined(DT_DEEPVNA))
   dt_color_t on = T == &dt_themes[2] ? DT_RGB(230, 165, 0) : T == &dt_themes[1] ? DT_RGB(255, 90, 74) : DT_RGB(255, 208, 0);
-#else                                                  // (the ports take Night's red with their next version)
+#else                                                  // (the other ports take Night's red with their next version)
   dt_color_t on = T == &dt_themes[2] ? DT_RGB(230, 165, 0) : DT_RGB(255, 208, 0);
 #endif
   dt_color_t off = T->rule == T->border ? T->muted : T->border;
@@ -471,7 +483,7 @@ static int graph_x(const dt_model_t *m, uint32_t f) {
 // say NO CAL where the verdict (GOOD, OK, HIGH) would be, and Tune's meter bar is gray too. Such a
 // reading can be low or high whatever the antenna is (TrashHauler, #147: 23cm read "1.42 GOOD"
 // with nothing calibrated). The H4 for now; the other models keep their screens.
-#ifndef DT_V2
+#if !defined(DT_V2) || (defined(DT_FV2) && !defined(DT_F1) && !defined(DT_DEEPVNA))   // the F V2 family from V0.19
 #define DT_ROUGH(m) ((m)->uncal)
 #else
 #define DT_ROUGH(m) 0
@@ -1066,7 +1078,11 @@ static void build_cal_done(const dt_model_t *m) {
 #ifdef DT_CAL_EVERYTHING
   if (m->cal_rough)
     wrap(18, y, DT_W - 36, &dt_font_body, T->para,
+#ifdef DT_V2
+         "DipStick uses this one wherever no other calibration reaches, so any range from 1 to 1000 MHz now opens without calibrating. "
+#else
          "DipStick uses this one wherever no other calibration reaches, so any range from 1.5 to 1000 MHz now opens without calibrating. "
+#endif
          "It is rough: its points are 5 MHz apart. For accurate readings, calibrate the range or the band as well.", 18);
   else
 #endif
@@ -1084,6 +1100,27 @@ static void qr_block(int x, int y, const dt_qr_t *q, int scale, const char *labe
   dt_bits(x + 2 * scale, y + 2 * scale, q->bits, q->n, q->stride, scale, DT_RGB(0, 0, 0));
   dt_text(x + side / 2, y + side + 4, &dt_font_small, T->muted, DT_CENTER, label);
 }
+
+#if defined(DT_FV2) && !defined(DT_FV3) && !defined(DT_F1) && !defined(DT_DEEPVNA)   // the boards with the USB console
+// PC CONNECTED: the screen steps aside while a program on the computer drives the VNA
+static void build_pc(const dt_model_t *m) {
+  char b[48];
+  int y = DT_STATUS_H + 40;
+  dt_text(DT_W / 2, y, &dt_font_big, T->accent_text, DT_CENTER, "PC CONNECTED");
+  y += 50;
+  y += wrap(18, y, DT_W - 36, &dt_font_body, T->para, "A program on the computer is using the VNA.", 18) + 18;
+  dt_text(18, y, &dt_font_small, T->muted, DT_LEFT, "LAST COMMAND");
+  dt_text(18, y + 16, &dt_font_body, T->strong, DT_LEFT, m->pc_cmd ? m->pc_cmd : "");
+  y += 48;
+  dt_text(18, y, &dt_font_small, T->muted, DT_LEFT, "SWEEPS");
+  { char *p = b; uint32_t v = m->pc_sweeps, d = 10000; int any = 0;
+    for (; d; d /= 10) { int c = (int)(v / d % 10); if (c || any || d == 1) { *p++ = (char)('0' + c); any = 1; } }
+    *p = 0; }
+  dt_text(18, y + 16, &dt_font_body, T->strong, DT_LEFT, dt_strdup(b));
+  y += 56;
+  wrap(18, y, DT_W - 36, &dt_font_small, T->muted, "Stop the sweep on the computer to use DipStick again: this screen goes 3 s after its last command.", 15);
+}
+#endif
 
 static void build_about(const dt_model_t *m) {
   status_bar(m);
@@ -1339,6 +1376,9 @@ static void build_rx_chart(const dt_model_t *m) {
 #ifdef DT_S21
 // What a PORT 2 screen says when it cannot measure yet: the band's calibration has no THRU step
 // (need 1), or nothing calibrated covers the band (need 2)
+#ifndef DT_V2
+// The H4, as released in DT-2.0. (It has the fault described below as well: its first message
+// takes three lines too. Left as released here; to be fixed in the H4's next version.)
 static void s21_need(const dt_model_t *m, int y) {
   dt_text(18, y, &dt_font_big, T->warn, DT_LEFT, m->s21_need == 1 ? "Needs the THRU step" : "Not calibrated");
   int h = wrap(18, y + 34, DT_W - 36, &dt_font_body, T->para, m->s21_need == 1 ?
@@ -1346,6 +1386,27 @@ static void s21_need(const dt_model_t *m, int y) {
                "No calibration covers this band. Press CAL: the three steps on PORT 1, then the THRU step.", 18);
   if (m->s21_need == 1 && m->s21_cal) row(y + 34 + h + 14, 29, "IT IS ADDED TO", m->s21_cal, T->text);
 }
+#define S21_NEED_CHART(m, y, h)  s21_need(m, (y) + 12)
+#define S21_NEED_FILTER(m, y, h) do { highlight(y, h, T->warn); s21_need(m, (y) + 12); } while (0)
+#else
+// The card behind it is as tall as the text needs: on the F V2's screen the first message takes
+// three lines, and the third ran out of a card made for two (found on a Rev.D, 2.0 test 1). The
+// text is laid out once to learn its height, the card goes over that, and then it is drawn.
+static void s21_need(const dt_model_t *m, int top, int card_h, dt_color_t bar) {
+  int y = top + 12;
+  const char *msg = m->s21_need == 1 ?
+               "PORT 1 and PORT 2 have not been calibrated together. Press THRU: one reading, with a cable joining the two ports." :
+               "No calibration covers this band. Press CAL: the three steps on PORT 1, then the THRU step.";
+  int h = wrap(18, y + 34, DT_W - 36, &dt_font_body, T->para, msg, 18);
+  if (12 + 34 + h + 6 > card_h) card_h = 12 + 34 + h + 6;
+  highlight(top, card_h, bar);
+  dt_text(18, y, &dt_font_big, T->warn, DT_LEFT, m->s21_need == 1 ? "Needs the THRU step" : "Not calibrated");
+  wrap(18, y + 34, DT_W - 36, &dt_font_body, T->para, msg, 18);
+  if (m->s21_need == 1 && m->s21_cal) row(y + 34 + h + 14, 29, "IT IS ADDED TO", m->s21_cal, T->text);
+}
+#define S21_NEED_CHART(m, y, h)  s21_need(m, y, h, T->accent)
+#define S21_NEED_FILTER(m, y, h) s21_need(m, y, h, T->warn)
+#endif
 
 // A reading over 0 dB is a gain only from half a dB up: a bare cable can read +0.1 dB, and that
 // is 0.0 dB of loss, not an amplifier.
@@ -1424,7 +1485,7 @@ static void build_chart(const dt_model_t *m) {
   bool ok = m->chart_n >= 2;
 #ifdef DT_S21
   if (m->chart == DT_CHART_LOSS) {                    // the marker's loss or gain, and the least loss in the sweep
-    if (m->s21_need) { s21_need(m, y + 12); soft_keys(m); return; }
+    if (m->s21_need) { S21_NEED_CHART(m, y, h); soft_keys(m); return; }
     dt_text(18, y + 6, &dt_font_small, T->muted, DT_LEFT, "MARKER");
     if (ok) {
       char *p = dt_fmt_fixed(b1, m->mk_f / 1e6f, m->mk_f < 100000000U ? 4 : 3);
@@ -1503,7 +1564,7 @@ static void build_filter(const dt_model_t *m) {
   char b1[48], b2[48], *p;
   int y = DT_STATUS_H, h = 100;
   static const char *const kind[] = {"", "", "NO FILTER SHAPE", "BAND-PASS", "LOW-PASS", "HIGH-PASS", "NOTCH"};
-  if (m->s21_need) { highlight(y, h, T->warn); s21_need(m, y + 12); soft_keys(m); return; }
+  if (m->s21_need) { S21_NEED_FILTER(m, y, h); soft_keys(m); return; }
   highlight(y, h, T->accent);
   if (m->fl_busy) {
     dt_text(18, y + 40, &dt_font_big, T->muted, DT_LEFT, "Measuring...");
@@ -1993,6 +2054,9 @@ void dt_screen_build(const dt_model_t *m) {
     case DT_SCR_CABLE:    status_bar(m); build_cable(m); break;
     case DT_SCR_HELP:     status_bar(m); build_help(m); break;
     case DT_SCR_COAXT:    status_bar(m); build_coaxt(m); break;
+#if defined(DT_FV2) && !defined(DT_FV3) && !defined(DT_F1) && !defined(DT_DEEPVNA)
+    case DT_SCR_PC:       status_bar(m); build_pc(m); break;
+#endif
 #ifdef DT_S21
     case DT_SCR_FILTER:   status_bar(m); build_filter(m); break;
 #endif

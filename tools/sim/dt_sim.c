@@ -20,7 +20,11 @@ typedef uint32_t freq_t;
 typedef uint32_t systime_t;
 #define SWEEP_POINTS_MAX 201
 #ifdef DT_V2
+#if defined(DT_FV2) && !defined(DT_FV2_REVC) && !defined(DT_FV3) && !defined(DT_F1)
+#define SAVEAREA_MAX 6        // the F V2 Rev.D: a sixth slot, for Everything (as NANOVNA_F_V2/dipstick.c)
+#else
 #define SAVEAREA_MAX 5        // the NanoVNA V2_2 port's slots
+#endif
 #else
 #define SAVEAREA_MAX 7
 #endif
@@ -101,6 +105,13 @@ typedef struct { freq_t lo, hi; const char *name; } dt_band_t;
 #define DT_BUILD_HM "20:07"         // so the About fingerprints do not change with the clock
 #define DT_RES_MARK             // and the resonance marks on the Smith and R + jX charts
 #endif
+#ifdef DT_FV2
+#define DT_CUSTOM_RANGE         // as NANOVNA_F_V2/dipstick.c: the F V2 family has the custom range from V0.19
+#endif
+#if defined(DT_FV2) && !defined(DT_FV3) && !defined(DT_F1)
+#define DT_S21                  // the F V2 Rev.C and Rev.D from 2.0: the PORT 2 screens (as dt_screens.h, which comes later)
+#define DT_RES_MARK
+#endif
 #ifdef DT_CUSTOM_RANGE
 #define DT_BAND_CUSTOM    DT_BAND_COUNT
 #define DT_BANDS_ALL      (DT_BAND_COUNT + 1)
@@ -161,6 +172,9 @@ static uint16_t spi_buffer[SPI_BUFFER_SIZE];
 static uint32_t scratch[8020 / 4];
 #ifndef DT_SCALE2
 #define DT_SCALE2 2             // 3: the NanoVNA-F V2's 480 x 720 (build with dt_fonts_x15.c)
+#endif
+#ifdef DT_FV2
+#define DT_TUNE_UNCAL           // as NANOVNA_F_V2/dipstick.c: Tune Mode drops another range's calibration where none covers f (#165)
 #endif
 #ifdef DT_V2_28
 #define SIM_DW 240
@@ -470,7 +484,7 @@ static void sim_flash_write(const void *buf) { memcpy(fake_flash, buf, DT_RESULT
 // Test driver
 //------------------------------------------------------------------------------
 static int fails, shot_n;
-static const char *view_name[] = {"MENU", "CHECK", "MULTI", "GROUPS", "BANDS", "CAL_SETUP", "CAL_STEP", "CAL_DONE", "SETTINGS", "ABOUT", "SAVED", "TUNE", "KEYPAD", "CHART", "CABLE", "HELP", "CABLE_TBL", "COAXT", "ADV", "CUSTOM"};
+static const char *view_name[] = {"MENU", "CHECK", "MULTI", "GROUPS", "BANDS", "CAL_SETUP", "CAL_STEP", "CAL_DONE", "SETTINGS", "ABOUT", "SAVED", "TUNE", "KEYPAD", "CHART", "CABLE", "HELP", "CABLE_TBL", "COAXT", "ADV", "CUSTOM", "FILTER", "CHOKE", "PC"};
 
 // Every soft-key label must be drawable in the key font (dt_screens.c soft_keys: dt_font_bodyb).
 // The fonts are subsets (tools/dtfont.py), and a character outside the subset has an empty glyph,
@@ -618,7 +632,11 @@ static int dt_sim_v2(void) {
   expect("no spike repair (the V2 stores raw readings)", dt_cal_repair() == 0);
 
   dt_go(V_CAL_SETUP, 0); dt_build_model(); shot("v2_cal_setup");
+#ifdef DT_CAL_EVERYTHING
+  expect("four ranges, the fourth 1 GHz to 3 GHz, then 1 MHz to 1 GHz", M.n_items == 5 && !strcmp(M.items[3].label, "1 GHz to 3 GHz") && !strcmp(M.items[4].label, "1 MHz to 1 GHz (rough)"));
+#else
   expect("four ranges, the fourth 1 to 3 GHz", M.n_items == 4 && !strcmp(M.items[3].label, "1 to 3 GHz"));
+#endif
   dt_go(V_CAL_SETUP, 3); dt_select();
   expect("sweep set to 1-3 GHz, 201 points", frequency0 == 1000000000U && frequency1 == 3000000000U && sweep_points == 201);
   attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push();
@@ -729,6 +747,9 @@ static void fv2_callsign(void) {
   cs_mkdisk(8, "CALLSIGNTXT", ex, strlen(ex)); expect("read from a drive with a partition table", cs_is(ex));
   cs_mkdisk(0, "CALLSIG2TXT", ex, strlen(ex)); expect("another file is not shown", cs_is(""));
   cs_file(fifty, 50); { char w[51]; memcpy(w, fifty, 50); w[50] = 0; expect("50 characters are shown", cs_is(w)); }
+  { char w52[53]; memcpy(w52, fifty, 50); w52[50] = '\r'; w52[51] = '\n'; w52[52] = 0;
+    char w[51]; memcpy(w, fifty, 50); w[50] = 0;
+    cs_file(w52, 52); expect("50 characters plus CRLF are shown", cs_is(w)); }
   cs_file(fifty, 51); expect("51 are not", cs_is(""));
   cs_file("", 0); expect("an empty file shows nothing", cs_is(""));
   { const char *t = "\xEF\xBB\xBF N0CALL\r\nAl\xC3\xA9x\t\x01 X\r\n"; cs_file(t, strlen(t));
@@ -751,6 +772,53 @@ static void fv2_callsign(void) {
   dt_go(V_SETTINGS, 0); dt_build_model(); expect("only on the main menu", !M.owner);
   dt_owner[0] = 0;
 }
+// The PC CONNECTED screen: a program on the computer wins over the screen, and a key gives the screen back
+static void pc_mode(void) {
+  printf("PC connected screen\n");
+  dt_select_band(5); dt_band = 5; dt_go(V_CHECK, 0); loop_once();
+  int band = dt_band;
+  dt_pc_command("info");
+  expect("a command from the PC: PC CONNECTED, from Antenna Check", U.view == V_PC && dt_pc_active());
+  dt_build_model();
+  expect("it shows the last command", M.pc_cmd && !strcmp(M.pc_cmd, "info") && M.pc_sweeps == 0);
+  expect("no soft keys on it: the computer ends it", M.keys[0] == NULL && M.keys[1] == NULL && M.keys[2] == NULL && M.keys[3] == NULL && M.keys[4] == NULL);
+  push(); jog(1); long_push();
+  expect("keys do nothing while the computer has it", U.view == V_PC && dt_pc_active() && dt_band == band);
+  dt_pc_command("scan 1000000 2000000 101 3");
+  systime_t t0 = chVTGetSystemTimeX();
+  dt_build_model();
+  expect("a scan counts as a sweep", U.view == V_PC && dt_pc_active() && M.pc_sweeps == 1);
+  dt_pc_command("scan 1000000 2000000 101 0b001");
+  dt_build_model();
+  expect("a scan for frequencies only is not a second sweep (NanoVNA-Saver sends two scans a sweep)", M.pc_sweeps == 1);
+  dt_pc_command("scan 1000000 2000000 101 0b110");
+  dt_build_model();
+  expect("its data scan is", M.pc_sweeps == 2);
+  t0 = chVTGetSystemTimeX();
+  snap("fv2_pc_connected");
+  expect("a tick that does not end it says so", !dt_pc_tick(t0 + 2999, 1));
+  expect("2.999 s of quiet: still PC CONNECTED", U.view == V_PC && dt_pc_active());
+  expect("the tick that ends it says so (the console's pause ends with it)", dt_pc_tick(t0 + 3000, 1));
+  expect("and only that one", !dt_pc_tick(t0 + 3001, 1));
+  expect("3 s of quiet: back to Antenna Check", U.view == V_CHECK && dt_band == band && !dt_pc_active());
+  dt_pc_command("scan 1000000 2000000 1024 3"); t0 = chVTGetSystemTimeX();
+  dt_pc_done(t0 + 5000);                          // a scan that took 5 s: the quiet counts from its end
+  expect("a long scan: the 3 s count from when it finished", !dt_pc_tick(t0 + 7999, 1) && U.view == V_PC);
+  expect("3 s after it finished: back", dt_pc_tick(t0 + 8000, 1) && U.view == V_CHECK);
+  dt_pc_command("version"); t0 = chVTGetSystemTimeX();
+  dt_pc_tick(t0 + 10, 0);
+  expect("cable pulled: back at once", U.view == V_CHECK && !dt_pc_active());
+  dt_go(V_SETTINGS, 3); loop_once();
+  dt_pc_command("frequencies");
+  tap(DT_W / 2, DT_H / 2); tap(DT_W / 2, DT_H - 10);
+  expect("a touch does nothing either, even where BACK used to be", U.view == V_PC && dt_pc_active());
+  dt_pc_command("a very long command line that goes on and on");
+  dt_build_model();
+  expect("the command shown is cut to 24 characters", M.pc_cmd && strlen(M.pc_cmd) == 24);
+  t0 = chVTGetSystemTimeX(); dt_pc_tick(t0 + 3000, 1);
+  expect_view(V_SETTINGS, 3);
+}
+
 static int dt_sim_fv2(void) {
   printf("FV2. NanoVNA-F V2 build\n");
   dt_ui_start(); loop_once();
@@ -761,7 +829,11 @@ static int dt_sim_fv2(void) {
 
   printf("Calibrate\n");
   dt_go(V_CAL_SETUP, 0); dt_build_model();
+#ifdef DT_CAL_EVERYTHING
+  expect("four ranges, the fourth 1 GHz to 3 GHz, then 1 MHz to 1 GHz", M.n_items == 5 && !strcmp(M.items[3].label, "1 GHz to 3 GHz") && !strcmp(M.items[4].label, "1 MHz to 1 GHz (rough)"));
+#else
   expect("four ranges, the fourth 1 to 3 GHz", M.n_items == 4 && !strcmp(M.items[3].label, "1 to 3 GHz"));
+#endif
   snap("fv2_cal_setup");
   dt_select(); expect_view(V_CAL_STEP, -1);
   expect("sweep set to 1.5-31 MHz, 201 points", frequency0 == 1500000 && frequency1 == 31000000 && sweep_points == 201);
@@ -800,6 +872,14 @@ static int dt_sim_fv2(void) {
   res[0] = (typeof(res[0])){14.175e6, 52, 12}; loop_once(); loop_once();
   snap("fv2_check_compare");
   keyl("CLEAR"); loop_once(); snap("fv2_check_on_target");
+#ifdef DT_ADVICE_GATE
+  // A best SWR that is still HI gives no trim advice (#324): resonant in the band, but 28:1 at best
+  res[0] = (typeof(res[0])){14.2e6, 1400, 12}; loop_once(); loop_once(); dt_build_model();
+  expect("a dip in the band whose best SWR is 10 or more, and not flat (the case that said ON TARGET)",
+         (M.flags & DTM_VALID) && !(M.flags & (DTM_OPEN | DTM_FLAT | DTM_DIP_BELOW | DTM_DIP_ABOVE)) && M.swr >= 10.0f);
+  snap("fv2_check_high_no_dip");
+  res[0] = (typeof(res[0])){14.175e6, 52, 12}; loop_once(); loop_once();
+#endif
 
   printf("23cm on the 1 to 3 GHz calibration\n");
   res[0] = (typeof(res[0])){1270.0e6, 55, 20};
@@ -834,7 +914,173 @@ static int dt_sim_fv2(void) {
   expect("number pad open with 14.074 typed", U.view == V_KEYPAD && !strcmp(U.kp, "14.074"));
   snap("fv2_keypad");
   keyl("MHz"); expect_view(V_TUNE, 0);
+#ifdef DT_TUNE_UNCAL
+  { // No calibration covers the frequency: measured uncalibrated, not with another range's calibration (#165)
+    bool used[SAVEAREA_MAX]; memcpy(used, slot_used, sizeof used);
+    for (int s6; (s6 = dt_find_cal_slot(600000000, 600000000)) >= 0; ) slot_used[s6] = false;
+    expect("Tune Mode at 14.074 MHz is applying its calibration", U.tune_cal >= 0 && (cal_status & CALSTAT_APPLY));
+    U.tune_f = 600000000; dt_tune_apply(); loop_once(); dt_build_model();
+    expect("Tune Mode where no calibration covers the frequency: warned, and none applied", U.tune_cal < 0 && M.uncal && !(cal_status & CALSTAT_APPLY));
+    snap("fv2_tune_uncal");
+    memcpy(slot_used, used, sizeof used);
+    U.tune_f = 14074000; dt_tune_apply(); loop_once(); dt_build_model();
+    expect("back at 14.074 MHz its own calibration is applied again", U.tune_cal >= 0 && !M.uncal && (cal_status & CALSTAT_APPLY));
+  }
+#endif
 
+
+#ifdef DT_CUSTOM_RANGE
+  printf("Custom range (as on the H4 in DT-2.0)\n");
+  dt_go(V_GROUPS, 0); dt_build_model();
+  expect("BANDS lists the four groups and Custom range", M.n_items == DT_GROUPS + 1 && !strcmp(M.items[DT_GROUPS].label, "Custom range"));
+  dt_render(); expect("the band groups and their note fit", !dt_gfx_overflow()); snap("fv2_groups_custom");
+  for (int i = 0; i < DT_GROUPS; i++) jog(1);
+  push(); expect_view(V_CUSTOM, 0); dt_build_model();
+  expect("Custom range: Start, End, Use this range", M.n_items == 3 && !strcmp(M.items[0].label, "Start") && !strcmp(M.items[1].label, "End"));
+  U.sel = 0; push(); expect_view(V_KEYPAD, 0); strcpy(U.kp, "9000"); keyl("MHz"); dt_build_model();
+  expect("9 GHz refused, and the message does not name the H4", U.view == V_KEYPAD && M.kp_err && !strstr(M.kp_err, "H4"));
+  strcpy(U.kp, "13.5"); keyl("MHz");
+  expect("Start typed: 13.5 MHz, the highlight moves on to End", U.view == V_CUSTOM && U.cu_lo == 13500000 && U.sel == 1);
+  push(); strcpy(U.kp, "14500"); keyl("kHz");
+  expect("End typed in kHz: 14.5 MHz, the highlight moves on to Use this range", U.view == V_CUSTOM && U.cu_hi == 14500000 && U.sel == 2);
+  dt_build_model(); expect("Use this range names a calibration", M.items[2].value && !M.items[2].value_warn);
+  dt_render(); expect("the Custom range screen fits", !dt_gfx_overflow()); snap("fv2_custom_typed");
+  push(); expect("Use this range: Antenna Check on the custom range", U.view == V_CHECK && dt_band == DT_BAND_CUSTOM);
+  expect("swept exactly as typed", frequency0 == 13500000 && frequency1 == 14500000);
+  expect("kept for the next power-on", dt_custom_lo == 13500000 && dt_custom_hi == 14500000);
+  loop_once(); loop_once(); dt_build_model(); dt_render();
+  expect("Antenna Check on it fits, and is calibrated", !dt_gfx_overflow() && !M.uncal && M.band && !strcmp(M.band, "Custom")); snap("fv2_custom_check");
+  // a range that nothing covers: the gray number and NO CAL, with no verdict
+  { bool used[SAVEAREA_MAX]; memcpy(used, slot_used, sizeof used);
+    for (int i = 0; i < SAVEAREA_MAX; i++) slot_used[i] = false;
+    dt_select_band(DT_BAND_CUSTOM); dt_go(V_CHECK, 0); loop_once(); loop_once(); dt_build_model(); dt_render();
+    expect("with no calibration the custom range says so", M.uncal && !dt_gfx_overflow()); snap("fv2_custom_no_cal");
+    memcpy(slot_used, used, sizeof used); }
+  dt_select_band(5); dt_band = 5; dt_go(V_CHECK, 0); loop_once();
+#endif
+#ifdef DT_CAL_EVERYTHING
+  printf("Everything, in the sixth slot (Rev.D), and CLEAR\n");
+  dt_go(V_CAL_SETUP, 0); dt_build_model();
+  expect("Calibrate: four ranges, Everything, This band only", M.n_items == 6 && !strcmp(M.items[4].label, "1 MHz to 1 GHz (rough)") && !strcmp(M.items[5].label, "This band only"));
+  expect("the ranges calibrated here are marked", M.items[0].value_good && M.items[3].value_good && !M.items[4].value_good);
+  expect("...and the highlighted one can be cleared", M.keys[3] && !strcmp(M.keys[3], "CLEAR") && M.keys[4] && !strcmp(M.keys[4], "START"));
+  dt_render(); expect("the Calibrate list with six rows fits", !dt_gfx_overflow()); snap("fv2_cal_setup_everything");
+  expect("slot 5 is empty before", !slot_used[5]);
+  { properties_t s4 = slots[4]; bool u4 = slot_used[4];
+    fv2_cal(4);
+    expect("the rough one saved to slot 5, 1 to 1000 MHz", slot_used[5] && slots[5]._cal_frequency0 == 1000000U && slots[5]._cal_frequency1 == 1000000000U);
+    expect("the band slot is as it was", slot_used[4] == u4 && (!u4 || !memcmp(&slots[4], &s4, sizeof s4)));
+    expect("the four ranges are still there", slot_used[0] && slot_used[1] && slot_used[2] && slot_used[3]); }
+  // a range in the gap between HF (to 31 MHz) and VHF/UHF (from 45 MHz): only Everything covers it
+  dt_go(V_GROUPS, 0); for (int i = 0; i < DT_GROUPS; i++) jog(1);
+  push(); expect("Custom range opens again", U.view == V_CUSTOM);
+  U.sel = 0; push(); strcpy(U.kp, "35"); keyl("MHz"); push(); strcpy(U.kp, "40"); keyl("MHz"); dt_build_model();
+  expect("35 to 40 MHz will use Everything", U.view == V_CUSTOM && M.items[2].value && !strcmp(M.items[2].value, "1MHz-1GHz") && !M.items[2].value_warn);
+  push(); loop_once(); loop_once(); dt_build_model();
+  expect("...and opens in Antenna Check without calibrating first", U.view == V_CHECK && dt_band == DT_BAND_CUSTOM && !M.uncal);
+  // CLEAR, twice, removes Everything again
+  dt_go(V_CAL_SETUP, 4); dt_build_model();
+  expect("Everything is marked as done", M.items[4].value_good);
+  keyl("CLEAR"); dt_build_model(); expect("first press asks", slot_used[5] && M.items[4].value && !strcmp(M.items[4].value, "press again"));
+  keyl("CLEAR"); expect("second press removes it", !slot_used[5] && slot_used[0] && slot_used[3]);
+  dt_select_band(5); dt_band = 5; dt_go(V_CHECK, 0); loop_once();
+#endif
+#if defined(DT_S21) && defined(DT_FV2)
+  // DipStick 2.0 on the F V2 Rev.D: the PORT 2 screens, at this screen's size. (What they work out
+  // is checked in the H4's sections; here: that they open, ask for what they need, and fit.)
+  printf("PORT 2 on the Rev.D: the THRU step, Loss / Gain, Filter Check, Choke Check and JIG\n");
+  { char b[200];
+    thru_auto_skip = 0;                            // these sections do the THRU step themselves
+    attached = PART_ANTENNA; dt_select_band(3); dt_band = 3; dt_go(V_CHECK, 0); loop_once();   // 40m
+    dt_go(V_MENU, M_ADV); push(); dt_build_model();
+    expect("Advanced lists the three PORT 2 screens", U.view == V_ADV && !strcmp(M.items[A_LOSS].label, "Loss / Gain") &&
+           !strcmp(M.items[A_FILTER].label, "Filter Check") && !strcmp(M.items[A_CHOKE].label, "Choke Check"));
+    snap("fv2_adv_port2");
+    dt_go(V_ADV, A_LOSS); push(); dt_build_model();
+    expect("Loss / Gain on 40m: HF ALL has no THRU step yet, so it asks for it", U.view == V_CHART && U.chart == DT_CHART_LOSS && M.s21_need == 1 && !strcmp(M.keys[1], "THRU"));
+    snap("fv2_loss_needs_thru");
+    keyl("THRU"); dt_build_model();
+    expect("THRU: the fourth step, for HF ALL", U.view == V_CAL_STEP && U.cal_step == 3 && !strcmp(dt_cal_name, "HF ALL"));
+    snap("fv2_thru_step");
+    attached = PART_NOTHING; keyl("MEASURE"); dt_build_model();
+    expect("no cable on PORT 2: it says so and keeps the calibration as it was", U.view == V_CAL_STEP && U.cal_warn == 6 && !(slots[0]._cal_status & CALSTAT_ET));
+    snap("fv2_thru_nothing");
+    attached = PART_THRU; keyl("MEASURE AGAIN"); loop_once(); dt_build_model();
+    expect("with the cable: saved with the THRU step, and Loss / Gain is live", U.view == V_CHART && !U.s21_need && (slots[0]._cal_status & CALSTAT_ET));
+    expect("the cable that was the THRU reads 0.0 dB", fabsf(M.loss_mk) < 0.05f && fabsf(M.loss_pk) < 0.05f);
+    attached = PART_BPF; loop_once(); loop_once(); snap("fv2_loss_bpf");
+    keyl("BACK");
+    dt_go(V_ADV, A_FILTER); push(); dt_build_model();
+    expect("Filter Check opens asking for the filter", U.view == V_FILTER && !M.s21_need && !M.fl_state);
+    snap("fv2_filter_idle");
+    keyl("MEASURE"); dt_build_model();
+    snprintf(b, sizeof b, "a 40m band-pass: %.3f to %.3f MHz, %.2f dB across 40m", M.fl_lo / 1e6, M.fl_hi / 1e6, -M.fl_loss);
+    expect(b, M.fl_state == 1 && M.fl_type == DTM_FILT_BAND && fabs(M.fl_lo - 6875500.0) < 8000 && fabs(M.fl_hi - 7435400.0) < 8000 && M.fl_inside);
+    snap("fv2_filter_bpf");
+    attached = PART_ANTENNA; keyl("BACK");
+    dt_go(V_ADV, A_CHOKE); push(); dt_build_model();
+    expect("Choke Check lists 160m to 10m, then 6m and 2m", U.view == V_CHOKE && !M.s21_need && M.n_items == 12 && !strcmp(M.items[0].label, "160m") && !strcmp(M.items[11].label, "2m"));
+    snap("fv2_choke_idle");
+    attached = PART_CHOKE; keyl("MEASURE"); dt_build_model();
+    snprintf(b, sizeof b, "a choke that peaks on 20m: 160m %s, 20m %s, 10m %s", M.items[0].value, M.items[5].value, M.items[9].value);
+    expect(b, !strcmp(M.items[0].value, "\x81" "17 dB") && !strcmp(M.items[5].value, "\x81" "36 dB") && !strcmp(M.items[9].value, "\x81" "29 dB"));
+    snap("fv2_choke_measured");
+    for (int i = 0; i < 10; i++) jog(1);
+    dt_build_model();
+    expect("on 6m: THRU for VHF/UHF", U.sel == 10 && M.s21_need == 1 && !strcmp(M.keys[3], "THRU"));
+    snap("fv2_choke_vhf_thru");
+    keyl("THRU"); expect("THRU: the step, for VHF/UHF", U.view == V_CAL_STEP && U.cal_step == 3 && !strcmp(dt_cal_name, "VHF/UHF"));
+    attached = PART_THRU; push();
+    expect("measured: back in Choke Check", U.view == V_CHOKE && (slots[1]._cal_status & CALSTAT_ET));
+    attached = PART_CHOKE; keyl("MEASURE"); dt_build_model();
+    snprintf(b, sizeof b, "the same choke on 6m %s and 2m %s", M.items[10].value, M.items[11].value);
+    expect(b, !strcmp(M.items[10].value, "\x81" "23 dB") && !strcmp(M.items[11].value, "leads?"));
+    for (int i = 0; i < 11; i++) jog(1);
+    dt_build_model(); snap("fv2_choke_vhf_measured");
+#ifdef DT_CHOKE_JIG
+    expect("no JIG key: four keys", !M.keys[4] && !strcmp(M.keys[3], "MEASURE"));
+    keyl("MEASURE"); dt_build_model(); expect("MEASURE on 2m: step 1", U.ck_step == 1); snap("fv2_choke_jig_join");
+    attached = PART_JIG; keyl("MEASURE"); dt_build_model(); expect("step 2", U.ck_step == 2); snap("fv2_choke_jig_apart");
+    attached = PART_JIG_APART; keyl("MEASURE"); dt_build_model(); expect("leads read", U.ck_done && !U.ck_step); snap("fv2_choke_jig_ready");
+    attached = PART_CHOKE_JIG; keyl("MEASURE"); dt_build_model(); snap("fv2_choke_jig_measured");
+#endif
+    attached = PART_ANTENNA; keyl("BACK");
+    dt_go(V_MENU, M_SWR); push(); loop_once(); push(); loop_once(); dt_build_model(); snap("fv2_smith_resonance");
+    thru_auto_skip = 1;
+    dt_select_band(5); dt_band = 5; dt_go(V_CHECK, 0); loop_once(); }
+#endif
+#if defined(DT_CAL_MANAGE) && !defined(DT_CAL_EVERYTHING)
+  // The Rev.C and the V3 have no sixth slot, so no Everything: the rest of Calibrate is as on the Rev.D.
+  printf("Calibrate without Everything (Rev.C, V3): done marks, CLEAR, a range replaces what is inside it\n");
+  dt_select_band(5); dt_band = 5; dt_go(V_CAL_SETUP, 0); dt_build_model();
+  expect("Calibrate: four ranges and This band only, no Everything",
+         M.n_items == 5 && !strcmp(M.items[3].label, "1 to 3 GHz") && !strcmp(M.items[4].label, "This band only"));
+  expect("the ranges calibrated here are marked", M.items[0].value_good && M.items[1].value_good && M.items[3].value_good);
+  expect("...and the highlighted one can be cleared", M.keys[3] && !strcmp(M.keys[3], "CLEAR") && M.keys[4] && !strcmp(M.keys[4], "START"));
+  expect("the note says it is calibrated, and does not speak of Everything", M.note && strstr(M.note, "Calibrated on this unit") && !strstr(M.note, "none of the others"));
+  dt_render(); expect("the Calibrate list fits", !dt_gfx_overflow()); snap("fv2_cal_setup_marks");
+  // This band only for 20m, then HF all bands again: it names the band's calibration and replaces it
+  { freq_t lo, hi; dt_view_range(5, &lo, &hi);
+    dt_go(V_CAL_SETUP, 4); dt_select(); if (U.view == V_CAL_SETUP) dt_select();
+    attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push(); attached = PART_ANTENNA;
+    expect("This band only saved 20m's own calibration to slot 4", slot_used[4] && slots[4]._cal_frequency0 == lo && slots[4]._cal_frequency1 == hi);
+    dt_go(V_CAL_SETUP, 4); dt_build_model();
+    expect("This band only is marked as done", M.items[4].value_good);
+    dt_go(V_CAL_SETUP, 0); dt_select(); dt_build_model();
+    expect("HF all bands asks first, naming what it replaces", U.view == V_CAL_SETUP && M.note && strstr(M.note, "Replaces your") && strstr(M.note, "START again"));
+    dt_select(); expect("START again begins", U.view == V_CAL_STEP);
+    attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push(); attached = PART_ANTENNA;
+    expect("HF saved, and the band's own calibration inside it is gone", slot_used[0] && slots[0]._cal_frequency0 == 1500000U && !slot_used[4]); }
+  // CLEAR, twice, removes one range and leaves the others
+  dt_go(V_CAL_SETUP, 2); dt_build_model();
+  keyl("CLEAR"); dt_build_model(); expect("first press asks", slot_used[2] && M.items[2].value && !strcmp(M.items[2].value, "press again"));
+  jog(1); jog(-1); dt_build_model(); expect("moving away and back takes the question off", !U.clr_armed && slot_used[2]);
+  keyl("CLEAR"); keyl("CLEAR"); expect("two presses remove it", !slot_used[2] && slot_used[0] && slot_used[1] && slot_used[3]);
+  dt_go(V_CAL_SETUP, 2); dt_build_model();
+  expect("the cleared range is no longer marked, and has no CLEAR key", !M.items[2].value_good && (!M.keys[3] || strcmp(M.keys[3], "CLEAR")));
+  fv2_cal(2); expect("calibrated again", slot_used[2]);
+  dt_select_band(5); dt_band = 5; dt_go(V_CHECK, 0); loop_once();
+#endif
   printf("Charts\n");
   dt_select_band(5); dt_band = 5;
   dt_go(V_MENU, M_SWR); push(); expect_view(V_CHART, -1); loop_once(); snap("fv2_chart_swr");
@@ -852,7 +1098,8 @@ static int dt_sim_fv2(void) {
   push(); expect_view(V_CABLE, -1);
   dt_go(V_ADV, A_COAXT); push(); expect_view(V_COAXT, -1);
   if (DT_CFG_FLAGS & DT_FLAG_METRES) DT_CFG_FLAGS &= ~DT_FLAG_METRES;
-  U.cx_len10 = 0; U.cx_lstep = 2; for (int i = 0; i < 5; i++) jog(-1); U.cx_lstep = 0;
+  // the F V2 keys are not reversed on a value (issue #187): the right key, the jog's up, raises the length
+  U.cx_len10 = 0; U.cx_lstep = 2; for (int i = 0; i < 5; i++) jog(1); U.cx_lstep = 0;
   snap("fv2_coaxt_length");
   keyl("NEXT"); snap("fv2_coaxt_open");
   cab_len = 15.24; cab_vf = 0.66; cab_k = 0.173; cab_z0 = 50; cab_end = 1; keyl("MEASURE");
@@ -865,10 +1112,22 @@ static int dt_sim_fv2(void) {
   dt_go(V_SETTINGS, 0); dt_build_model();
   { int other = 0;
     for (int i = 0; i < M.n_items; i++)
-      if (strstr(M.items[i].label, "SD") || !strcmp(M.items[i].label, "Brightness") || !strcmp(M.items[i].label, "Generator chip") ||
-          !strcmp(M.items[i].label, "Screen") || !strcmp(M.items[i].label, "Firmware update")) other++;
-    expect("six settings, none for hardware the F V2 lacks", M.n_items == 6 && other == 0); }
+      if (strstr(M.items[i].label, "SD") || !strcmp(M.items[i].label, "Generator chip") ||
+          !strcmp(M.items[i].label, "Firmware update")) other++;
+    expect("eight settings, none for hardware the F V2 lacks", M.n_items == 8 && other == 0); }
   expect("touch calibration is the F V2's own", !strcmp(M.items[S_TOUCH].value, "3 crosses"));
+  expect("screen starts Ports on top", !strcmp(M.items[S_SCREEN].value, "Ports on top"));
+  dt_go(V_SETTINGS, S_BRIGHT); push();
+  expect("brightness 70 -> 75", config._brightness == 75 && brightness_set == 75);
+  push(); push(); expect("brightness 100 -> 25 wraps", config._brightness == 25); push(); push();
+  dt_go(V_SETTINGS, S_SCREEN); push(); dt_build_model();
+  expect("screen flipped", rotation == DT_ROT_PORTRAIT_ALT && !strcmp(M.items[S_SCREEN].value, "Flipped"));
+  { q_touch_x = DT_H - 1 - (DT_KEYS_Y + 16); q_touch_y = 280; q_touch_phase = 1;
+    operation_requested |= OP_TOUCH; dt_ui_input(); loop_once();
+    expect_view(V_MENU, M_SETTINGS); }
+  dt_go(V_SETTINGS, S_SCREEN); push(); dt_build_model();
+  expect("screen back", rotation == DT_ROT_PORTRAIT && !strcmp(M.items[S_SCREEN].value, "Ports on top"));
+  dt_go(V_SETTINGS, 0); dt_build_model();
   snap("fv2_settings");
   dt_go(V_ABOUT, 0); dt_build_model();
 #ifdef DT_FV2_REVC
@@ -887,13 +1146,17 @@ static int dt_sim_fv2(void) {
   dt_go(V_SETTINGS, S_TOUCH); dt_build_model();
   { int runs = touch_cal_runs; row(S_TOUCH, list_row_h());
     expect("touch calibration by a tap starts only once the finger is up", touch_cal_runs == runs + 1 && touch_cal_finger_down == 0); }
-  dt_select_band(5); dt_band = 5; dt_go(V_CHECK, 0); loop_once(); dt_tune_open(); loop_once(); keyl("FREQ");
+  dt_select_band(5); dt_band = 5; dt_go(V_CHECK, 0); loop_once(); dt_tune_open(); loop_once();
+  tap(290, DT_STATUS_H + 100 + 25); expect_view(V_KEYPAD, 0);
+  expect("tapping Tune Mode's frequency types nothing, not even over the 3 key (#292)", U.kp[0] == 0);
+  keyl("BACK"); expect_view(V_TUNE, 0); keyl("FREQ");
   strcpy(U.kp, "9000"); keyl("MHz"); dt_build_model();
   expect("too high a frequency: the message does not name the H4", U.view == V_KEYPAD && U.kp_err && !strstr(U.kp_err, "H4"));
   keyl("BACK");
   snap("fv2_about");
   dt_select_band(5); dt_band = 5; dt_go(V_MENU, M_CHECK); snap("fv2_menu");
   fv2_callsign();
+  pc_mode();
 
   printf("\n%s: %d failure(s)\n", fails ? "FAILED" : "ALL PASSED", fails);
   return fails != 0;

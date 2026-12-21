@@ -49,7 +49,8 @@ void lcd_set_flip(bool flip);
 
 enum { V_MENU, V_CHECK, V_MULTI, V_GROUPS, V_BANDS, V_CAL_SETUP, V_CAL_STEP, V_CAL_DONE, V_SETTINGS, V_ABOUT, V_SAVED, V_TUNE, V_KEYPAD, V_CHART, V_CABLE, V_HELP, V_CABLE_TBL, V_COAXT, V_ADV,
        V_CUSTOM,     // V_CUSTOM: BANDS > Custom range (only with DT_CUSTOM_RANGE)
-       V_FILTER, V_CHOKE };   // Filter Check and Choke Check on PORT 2 (only with DT_S21)
+       V_FILTER, V_CHOKE,   // Filter Check and Choke Check on PORT 2 (only with DT_S21)
+       V_PC };       // V_PC: a program on the computer is using the unit (the F V2 USB console)
 
 // Main menu entries
 // Cable Check coax types: velocity factor (typical; foam and solid versions differ)
@@ -92,7 +93,7 @@ enum { A_SMITH, A_RX, A_COAXT, A_COUNT };   // the SWR Chart is on the main menu
 #else
 #define DT_VERSION "DT-2.01"      // shown on the H4's About screen (keep main.c's "info" text in step)
 #endif
-#define DT_FV2_VERSION "V0.17"    // the NanoVNA-F V2 port's own version (the same number is in NANOVNA_F_V2/Makefile)
+#define DT_FV2_VERSION "V2.0-test8"    // the NanoVNA-F V2 Rev.D: DipStick 2.0 (the same number is in NANOVNA_F_V2/Makefile)
 #if defined(DT_FV2)
 #if defined(DT_DEEPVNA)           // DeepVNA 101: its own version number (the same number is in NANOVNA_F_V2/Makefile)
 #undef DT_FV2_VERSION
@@ -100,13 +101,15 @@ enum { A_SMITH, A_RX, A_COAXT, A_COUNT };   // the SWR Chart is on the main menu
 #define DT_FV2_NAME "DeepVNA 101 port "
 #elif defined(DT_FV3)             // NanoVNA-F V3: its own version number (the same number is in NANOVNA_F_V2/Makefile)
 #undef DT_FV2_VERSION
-#define DT_FV2_VERSION "V0.2"
+#define DT_FV2_VERSION "V2.0-test2"
 #define DT_FV2_NAME "NanoVNA-F V3 port "
 #elif defined(DT_F1)              // original NanoVNA-F: its own version number (the same number is in NANOVNA_F/Makefile)
 #undef DT_FV2_VERSION
 #define DT_FV2_VERSION "V0.2"
 #define DT_FV2_NAME "NanoVNA-F port "
-#elif defined(DT_FV2_REVC)
+#elif defined(DT_FV2_REVC)        // Rev.C: DipStick 2.0 (fits with #349 size build; no sixth slot / Everything)
+#undef DT_FV2_VERSION
+#define DT_FV2_VERSION "V2.0-test2"   // the Rev.C counts its own 2.0 test builds
 #define DT_FV2_NAME "NanoVNA-F V2 Rev.C "
 #else
 #define DT_FV2_NAME "NanoVNA-F V2 port "
@@ -128,12 +131,20 @@ static void dt_fv2_set_lcd(const uint8_t id[3]) {
 }
 #endif
 // Settings entries
+#if defined(DT_FV2) && !defined(DT_FV3) && !defined(DT_F1) && !defined(DT_DEEPVNA)
+#define DT_FV2_DIMMER   // F V2 Rev.C and Rev.D: brightness and Screen (#166). Not yet the F V3 or the original NanoVNA-F
+#endif
 #if defined(DT_DEEPVNA)
 // DeepVNA 101: like the F V2 (no SD card, no H4 generator chip, its own U-disk bootloader), but
 // with a dimmable backlight and a screen that can be turned over. Entries past S_COUNT are never listed.
 enum { S_THEME, S_BRIGHT, S_SCREEN, S_JOG, S_TOUCH, S_REF, S_ITU, S_ABOUT, S_COUNT, S_GEN = S_COUNT, S_BACKUP, S_RESTORE, S_DFU };
-#elif defined(DT_FV2)
+#elif defined(DT_FV2_DIMMER)
 // NanoVNA-F V2: no SD card, no H4 generator chip, firmware goes in through its own
+// U-disk bootloader. Entries past S_COUNT are never listed (their code stays as is);
+// they reuse S_COUNT's number on, so every index stays inside M.items[].
+enum { S_THEME, S_BRIGHT, S_SCREEN, S_JOG, S_TOUCH, S_REF, S_ITU, S_ABOUT, S_COUNT, S_GEN = S_COUNT, S_BACKUP, S_RESTORE, S_DFU };
+#elif defined(DT_FV2)
+// NanoVNA-F V3 and the original NanoVNA-F: no SD card, no H4 generator chip, firmware goes in through its own
 // U-disk bootloader, and the screen has one way up. Entries past S_COUNT are never
 // listed (their code stays as is); they reuse S_COUNT's number on, so every index
 // stays inside M.items[].
@@ -176,9 +187,25 @@ static const dt_calrange_t dt_cal_ranges[] = {
   {"1-3 GHz",   "1\x83" "3 GHz",       1000000000U, 3000000000U, 3},   // 23cm, ADS-B, 2.4 GHz
 #endif
 #endif
+#ifdef DT_CAL_EVERYTHING
+  // A port with room for a sixth slot (the F V2 Rev.D): the rough calibration over 1.5 to 1000 MHz, as on
+  // the H4. Slots 0 to 4 stay where they were, so calibrations made before are still good.
+  // On a unit that goes to 3 GHz it is not "everything": it is named for what it covers, from 1 MHz, and
+  // the 1 to 3 GHz range beside it covers the rest (asked for on the first Rev.D that ran it).
+  {"1MHz-1GHz", "1\x83" "1000 MHz", 1000000, 1000000000, 5},
+#endif
 };
+#ifdef DT_CAL_EVERYTHING
+#define DT_CAL_PRESETS 5
+#define DT_CAL_WIDE    4                       // the accurate ranges, HF ALL to 1-3 GHz
+#define DT_CAL_SEL_BAND DT_CAL_PRESETS         // the This band only row in Calibrate
+#define DT_CAL_EXACT(range) ((range) >= DT_CAL_WIDE)
+#define DT_CAL_BAND_SLOT 4                     // "This band only" keeps its slot; Everything has slot 5
+_Static_assert(SAVEAREA_MAX == 6, "Everything on a port needs a sixth slot");
+#else
 #define DT_CAL_PRESETS 4
 #define DT_CAL_BAND_SLOT (SAVEAREA_MAX - 1)   // "This band only" (5 slots on the SAA-2N)
+#endif
 #elif defined(DT_CAL_EVERYTHING)
   // DT-2.0: one rough calibration for the whole of 1.5 to 1000 MHz. dt_find_cal_slot() takes the narrowest
   // calibration that covers a range, so this one is used only where none of the others reaches:
@@ -231,7 +258,7 @@ static struct {
   uint8_t sd_armed;                    // Restore pressed once, press again to restore
   uint8_t cal_armed;                   // This band only would replace a calibration another band uses: START again
                                        // (2: a whole range named the older calibrations inside it, which it replaces)
-#ifdef DT_CAL_EVERYTHING
+#ifdef DT_CAL_MANAGE
   uint8_t cal_inner;                   // those calibrations' slots, one bit each: cleared when the new one is saved
 #endif
   const char *sd_msg;                  // result of the last SD backup / restore
@@ -270,7 +297,7 @@ static struct {
   freq_t cu_lo, cu_hi;                 // 0 = not typed yet
   uint8_t cu_err;                      // why "Use this range" said no (the notes in V_CUSTOM), 0 = it did not
 #endif
-#ifdef DT_CAL_EVERYTHING
+#ifdef DT_CAL_MANAGE
   uint8_t clr_armed;                   // Calibrate: CLEAR pressed once on the highlighted row, press again to remove it
 #endif
 #ifdef DT_S21
@@ -303,7 +330,7 @@ static const freq_t dt_tune_steps[] = {100, 1000, 10000, 100000, 1000000};
 static dt_model_t M;
 static char dt_cal_name[12];
 static char dt_multi_txt[DT_MULTI_MAX][20];
-#ifdef DT_CAL_EVERYTHING
+#ifdef DT_CAL_MANAGE
 static int dt_cal_row_slot(int i);
 #endif
 #ifdef DT_S21
@@ -394,6 +421,57 @@ static void dt_tune_leave(void);
 static int dt_sd_restore(uint8_t mark);
 static float dt_cx_len_m(void);
 static bool dt_cx_vf_ok(void);
+#if defined(DT_FV2) && !defined(DT_FV3) && !defined(DT_F1) && !defined(DT_DEEPVNA)   // the boards with the USB console
+#define DT_PC_MODE
+// PC CONNECTED (the F V2's USB console): a command from the computer takes the screen, and DipStick's own
+// sweeping stops (dipstick.c). Keys and touch do nothing meanwhile: the computer ends it. 3 s after its
+// last command finished, or once the USB link is down (a bus reset), the screen comes back as it was.
+#define DT_PC_QUIET_MS 3000u
+static void dt_render(void);
+static struct { bool active; uint8_t view, sel; systime_t last; uint16_t sweeps; char cmd[25]; } dt_pc;
+bool dt_pc_active(void) { return dt_pc.active; }
+// A scan that measures counts as a sweep: no mask (stock style, then data), or one asking for S11 or S21.
+// NanoVNA-Saver's frequencies-only scan (mask 0b001) that goes with each sweep is not counted.
+static bool dt_pc_is_sweep(const char *l) {
+  if (strncmp(l, "scan", 4) || (l[4] != ' ' && l[4])) return false;
+  const char *last = NULL; int words = 0;
+  for (const char *p = l + 4; *p; p++) if (*p != ' ' && (p[-1] == ' ')) { last = p; words++; }
+  if (words < 4) return true;
+  unsigned m = 0;
+  if (last[0] == '0' && (last[1] == 'b' || last[1] == 'B')) for (const char *p = last + 2; *p == '0' || *p == '1'; p++) m = m * 2 + (unsigned)(*p - '0');
+  else for (const char *p = last; *p >= '0' && *p <= '9'; p++) m = m * 10 + (unsigned)(*p - '0');
+  return (m & 6) != 0;
+}
+void dt_pc_command(const char *line) {
+  if (!dt_pc.active) {
+    dt_pc.active = true;
+    dt_pc.view = U.view; dt_pc.sel = U.sel;          // put back as it was: no dt_go, so Tune Mode, pickers and the rest keep their state
+    U.view = V_PC;
+  }
+  size_t n = 0;
+  for (; line[n] && n < sizeof dt_pc.cmd - 1; n++) dt_pc.cmd[n] = line[n];
+  dt_pc.cmd[n] = 0;
+  if (dt_pc_is_sweep(line)) dt_pc.sweeps++;
+  dt_pc.last = chVTGetSystemTimeX();
+  U.dirty = true;
+}
+static void dt_pc_leave(void) {
+  if (!dt_pc.active) return;
+  dt_pc.active = false;
+  if (U.view == V_PC) { U.view = dt_pc.view; U.sel = dt_pc.sel; }
+  U.dirty = true;
+}
+// A command has finished (a long scan can take seconds): the quiet counts from here
+void dt_pc_done(uint32_t now_ms) { if (dt_pc.active) dt_pc.last = now_ms; }
+// true on the call that ends PC mode: the console's session ends with it (dipstick.c undoes pause)
+bool dt_pc_tick(uint32_t now_ms, int usb_up) {
+  bool ended = dt_pc.active && (!usb_up || now_ms - dt_pc.last >= DT_PC_QUIET_MS);
+  if (ended) dt_pc_leave();
+  if (U.dirty && U.active) dt_render();
+  return ended;
+}
+#endif
+
 static void dt_go(uint8_t view, uint8_t sel) {
   if (view != U.view) DT_LOG("view %d -> %d", U.view, view);
   if (U.view == V_TUNE && view != V_TUNE && view != V_KEYPAD && view != V_HELP) dt_tune_leave();   // keypad and help stay in Tune Mode
@@ -409,7 +487,7 @@ static void dt_go(uint8_t view, uint8_t sel) {
   U.vf_edit = 0;
   U.about_taps = 0;
   U.cal_armed = 0;
-#ifdef DT_CAL_EVERYTHING
+#ifdef DT_CAL_MANAGE
   U.clr_armed = 0;
 #endif
   U.sd_armed = 0; U.dfu_armed = 0;                 // Settings: "press again" does not outlive the screen
@@ -621,7 +699,11 @@ static const char *const dt_menu_notes[] = {
   "Results you saved in Antenna Check. Lay one over a live sweep to see what changed.",
   "Step-by-step open, short and load calibration on PORT 1.",
   "The Smith and R + jX charts and Coax Test, for when you want more than SWR.",
+#ifdef DT_FV2_DIMMER
+  "Theme, brightness, screen orientation, jog direction, touch calibration and reference.",
+#else
   "Theme, brightness, screen orientation, jog direction, touch calibration and SD backup.",
+#endif
 };
 _Static_assert(sizeof dt_menu_notes / sizeof dt_menu_notes[0] == M_COUNT, "one note per main menu entry");
 static const char *const dt_adv_notes[] = {
@@ -704,7 +786,11 @@ static const char *dt_help_text(uint8_t view) {
   case V_CUSTOM:   return "#CUSTOM RANGE\nA band of your own, for a frequency that is not in the lists. Tap Start and End to type them, then Use this range.\n"
                           "Antenna Check, the charts and Tune Mode then work on it, and the sweep shows exactly what you typed.\n"
                           "#CALIBRATION\nIt uses a calibration that covers the whole range. If none does, Calibrate opens, with This band only for just this range.\n"
+#if defined(DT_V2) && defined(DT_CAL_EVERYTHING)   // (a port without it still has the line below: to be dropped with its next test file)
+                          "Or calibrate 1 MHz to 1 GHz once: any range inside it then opens without that, with rough readings.\n"
+#else
                           "Or calibrate Everything once: any range from 1.5 to 1000 MHz then opens without that, with rough readings.\n"
+#endif
                           "One range is kept, also when the unit is off. In Antenna Check the arrows step to the amateur band above or below it.";
 #endif
   case V_SETTINGS: return "#SETTINGS\nReference 75 " OHM " is for TV coax and 75 " OHM " antennas: SWR and the Smith chart are worked out against 75 " OHM ". Calibrate with your normal 50 " OHM " LOAD as usual.\n"
@@ -938,9 +1024,18 @@ static void dt_build_model(void) {
     if (dt_band >= 0) { M.items[DT_CAL_PRESETS].label = "This band only"; M.items[DT_CAL_PRESETS].value = dt_bands[dt_band].name; M.n_items = DT_CAL_PRESETS + 1; }
     M.note = "You need the OPEN, SHORT and LOAD from the kit. Takes about a minute, and every band in the range is then ready to measure.";
 #ifdef DT_CAL_EVERYTHING
+#ifdef DT_V2
+    M.items[3].label = "1 GHz to 3 GHz";
+    M.items[DT_CAL_WIDE].label = "1 MHz to 1 GHz (rough)";
+    if (U.sel == DT_CAL_WIDE)
+      M.note = "One rough calibration from 1 to 1000 MHz. DipStick uses it only where none of the others reaches, so custom ranges open without calibrating.";
+#else
     M.items[DT_CAL_WIDE].label = "Everything";
     if (U.sel == DT_CAL_WIDE)
       M.note = "One rough calibration from 1.5 to 1000 MHz. DipStick uses it only where none of the others reaches, so custom ranges open without calibrating.";
+#endif
+#endif
+#ifdef DT_CAL_MANAGE
     // What is already done: a range calibrated on this unit shows in green, and the note says so
     // for the highlighted one. This band only: when the band has a calibration of its own.
     for (int i = 0; i < M.n_items; i++) {
@@ -948,8 +1043,12 @@ static void dt_build_model(void) {
       if (dt_cal_row_slot(i) < 0) continue;
       M.items[i].value_good = 1;
       if (U.sel == i)
+#ifdef DT_CAL_EVERYTHING
         M.note = i == DT_CAL_WIDE ? "Calibrated on this unit. DipStick uses it only where none of the others reaches."
                                   : "Calibrated on this unit. Do it again after you change cables or adapters.";
+#else
+        M.note = "Calibrated on this unit. Do it again after you change cables or adapters.";
+#endif
     }
 #endif
     if (U.cal_armed) {                             // dt_cal_start(): another band uses the calibration it would replace
@@ -957,7 +1056,7 @@ static void dt_build_model(void) {
       M.note = dt_cal_warn;
     }
     dt_set_keys("MENU", "UP", "DOWN", "START");
-#ifdef DT_CAL_EVERYTHING
+#ifdef DT_CAL_MANAGE
     if (!U.cal_armed && dt_cal_row_slot(U.sel) >= 0) {   // a calibration to remove: CLEAR, twice
       M.keys[3] = "CLEAR"; M.keys[4] = "START";
       if (U.clr_armed) {
@@ -1037,7 +1136,7 @@ static void dt_build_model(void) {
 #if defined(DT_V2) && !defined(DT_DEEPVNA) && DT_SMALL
     // The 2.8" V2_2's panel is not turned: the default rotation is upright
     M.items[S_SCREEN].label = "Screen";             M.items[S_SCREEN].value = (DT_CFG_FLAGS & DT_FLAG_ROT_ALT) ? "Flipped" : "Normal";
-#elif defined(DT_V2) && !defined(DT_DEEPVNA)
+#elif defined(DT_V2) && !defined(DT_DEEPVNA) && !defined(DT_FV2_DIMMER)
     // The SAA-2N's panel sits the other way round from the H4's: its upright
     // view is the alternative rotation, which the V2 host sets as its default
     M.items[S_SCREEN].label = "Screen";             M.items[S_SCREEN].value = (DT_CFG_FLAGS & DT_FLAG_ROT_ALT) ? "Normal" : "Flipped";
@@ -1072,6 +1171,8 @@ static void dt_build_model(void) {
 #if defined(DT_DEEPVNA)
            : U.sel == S_SCREEN ? "Pick Flipped if the picture is upside down with the ports on top. Touch and the knob follow."
            : "CHANGE steps through each setting. Jog direction: if turning the knob moves the wrong way.";
+#elif defined(DT_FV2_DIMMER)
+           : "CHANGE steps through each setting. Screen turns it upside down; Jog swaps left and right keys.";
 #elif defined(DT_FV2)
            : "CHANGE steps through each setting. Jog direction swaps what the left and right keys do.";
 #elif defined(DT_V2)
@@ -1082,6 +1183,13 @@ static void dt_build_model(void) {
     dt_set_keys("MENU", "UP", "DOWN", "CHANGE");
     break;
   }
+#ifdef DT_PC_MODE
+  case V_PC:
+    M.screen = DT_SCR_PC; M.title = "PC";
+    M.pc_cmd = dt_pc.cmd; M.pc_sweeps = dt_pc.sweeps;
+    dt_set_keys(NULL, NULL, NULL, NULL);
+    break;
+#endif
   case V_ABOUT:
     M.screen = DT_SCR_ABOUT; M.title = "ABOUT";
     M.stamp = U.about_taps >= 5;                     // easter egg: tap the About screen 5 times
@@ -1632,7 +1740,7 @@ static void dt_cal_begin(uint8_t range) {
   set_sweep_frequency(ST_STOP, hi);
   cal_status = 0;
   U.cal_step = U.cal_done = U.cal_warn = U.cal_busy = 0;
-#ifdef DT_CAL_EVERYTHING
+#ifdef DT_CAL_MANAGE
   U.cal_inner = 0;
 #endif
   dt_go(V_CAL_STEP, 0);
@@ -1771,7 +1879,7 @@ static void dt_cal_advance(void) {
   U.cal_save_bad = caldata_save(slot) != 0 || !caldata_verify(slot);
 #endif
   if (U.cal_save_bad) DT_LOG("cal save %d did not verify", slot);
-#ifdef DT_CAL_EVERYTHING
+#ifdef DT_CAL_MANAGE
   // A whole range replaces the older calibrations made here inside it (dt_cal_start() named them):
   // only now, with the new one saved and read back. (One of them in this range's own slot is
   // gone already: the save went over it.)
@@ -1793,7 +1901,7 @@ static void dt_cal_advance(void) {
 // same only for a calibration made here outside its range: one This band only put in its slot.
 // DT-2.0: an accurate range (HF ALL, VHF/UHF, LoRa/33cm) also names the calibrations made here
 // inside it, which it replaces (dt_cal_inside), and waits for START again.
-#ifdef DT_CAL_EVERYTHING
+#ifdef DT_CAL_MANAGE
 // The calibrations made on this unit for a narrower range inside lo..hi: their slots, one bit
 // each. A band with its own older calibration keeps using it after its whole range is calibrated
 // again (the narrowest wins), with the cable and adapters of that day, and its readings then
@@ -1815,8 +1923,10 @@ static uint8_t dt_cal_inside(freq_t lo, freq_t hi) {
 #endif
 
 static void dt_cal_start(uint8_t range) {
-#ifdef DT_CAL_EVERYTHING
+#if defined(DT_CAL_EVERYTHING)
   uint8_t inside = range < DT_CAL_WIDE ? dt_cal_inside(dt_cal_ranges[range].lo, dt_cal_ranges[range].hi) : 0;
+#elif defined(DT_CAL_MANAGE)                       // no Everything on this board: every preset is an accurate range
+  uint8_t inside = range < DT_CAL_PRESETS ? dt_cal_inside(dt_cal_ranges[range].lo, dt_cal_ranges[range].hi) : 0;
 #endif
   if (!U.cal_armed) {
     freq_t lo, hi;
@@ -1847,7 +1957,7 @@ static void dt_cal_start(uint8_t range) {
       }
     }
   }
-#ifdef DT_CAL_EVERYTHING
+#ifdef DT_CAL_MANAGE
   if (inside && U.cal_armed < 2) {                 // name one, count the rest, and wait for START again
     int n = 0;
     const char *name = "older";                    // one no band has as its own: made for a custom range since changed
@@ -1869,12 +1979,12 @@ static void dt_cal_start(uint8_t range) {
 #endif
   U.cal_armed = 0;
   dt_cal_begin(range);
-#ifdef DT_CAL_EVERYTHING
+#ifdef DT_CAL_MANAGE
   U.cal_inner = inside;
 #endif
 }
 
-#ifdef DT_CAL_EVERYTHING
+#ifdef DT_CAL_MANAGE
 // The calibration made on this unit that row i of Calibrate stands for (its slot), or -1: a range
 // calibrated here, in its own slot, or for This band only the band's own calibration. It is what
 // the row shows in green, and what CLEAR removes.
@@ -1902,7 +2012,9 @@ static void dt_cal_clear(void) {
   if (!U.clr_armed) { U.clr_armed = 1; return; }
   U.clr_armed = 0;
   caldata_clear(sl);
+#ifndef DT_V2                                      // the ports have no starter calibrations
   dt_install_starters();
+#endif
   if (dt_band >= 0) dt_select_band(dt_band);       // what was in use may be the one just removed
   else { int any = dt_any_cal_slot(); if (any >= 0) load_properties(any); else cal_status &= ~CALSTAT_APPLY; }
   U.have = false;
@@ -2867,7 +2979,7 @@ static freq_t dt_kp_value(uint32_t unit) {
   return hz > 0xFFFFFFFFULL ? 0 : (freq_t)hz;
 }
 
-#ifndef DT_V2
+#if !defined(DT_V2) || defined(DT_CUSTOM_RANGE)   // the H4, and a port that has the custom range (its number pad uses it)
 // What was typed is under 10 kHz. dt_kp_value() gives 0 for a number too big to hold and for a
 // typed zero alike, and the zero used to be called "too high".
 static bool dt_kp_low(freq_t f) {
@@ -2875,6 +2987,11 @@ static bool dt_kp_low(freq_t f) {
   for (const char *s = U.kp; *s; s++) if (*s > '0') return false;
   return true;
 }
+#endif
+#ifdef DT_V2
+#define DT_KP_TOO_HIGH "Too high for this unit"
+#else
+#define DT_KP_TOO_HIGH "Too high for the H4"
 #endif
 
 #ifdef DT_CUSTOM_RANGE
@@ -2928,7 +3045,7 @@ static void dt_kp_enter(uint32_t unit) {
   if (U.kp_target) {                               // Antenna Check's TARGET: anywhere in the sweep on screen
     if (!U.kp[0]) { dt_go(V_CHECK, 0); return; }   // nothing typed: back unchanged
 #ifdef DT_CUSTOM_RANGE
-    if (f < DT_KP_MIN || f > FREQUENCY_MAX) { U.kp_err = dt_kp_low(f) ? "Too low: 10 kHz or more" : "Too high for the H4"; U.dirty = true; return; }
+    if (f < DT_KP_MIN || f > FREQUENCY_MAX) { U.kp_err = dt_kp_low(f) ? "Too low: 10 kHz or more" : DT_KP_TOO_HIGH; U.dirty = true; return; }
     if (f < frequency0 || f > frequency1) { dt_goto_freq(f); return; }
 #else
     if (f < frequency0 || f > frequency1) { U.kp_err = "Outside this band's sweep"; U.dirty = true; return; }
@@ -3059,7 +3176,7 @@ static void dt_select(void) {
   }
   case V_BANDS:     dt_open_band(dt_groups[U.group].first + U.sel); break;
   case V_CAL_SETUP:
-#ifdef DT_CAL_EVERYTHING
+#ifdef DT_CAL_MANAGE
     U.clr_armed = 0;
 #endif
     dt_cal_start(U.sel); break;
@@ -3195,7 +3312,7 @@ static void dt_move(int dir) {
   int n = dt_list_len();
   if (!n) return;
   U.del_armed = 0; U.sd_armed = 0; U.sd_msg = NULL; U.dfu_armed = 0; U.cal_armed = 0;
-#ifdef DT_CAL_EVERYTHING
+#ifdef DT_CAL_MANAGE
   U.clr_armed = 0;
 #endif
   U.sel = (U.sel + n + (dir > 0 ? 1 : -1)) % n;
@@ -3232,7 +3349,7 @@ static void dt_key(int k) {
     if (k == 2) dt_multi_scan();
     if (k == 3) dt_select();
     break;
-#ifdef DT_CAL_EVERYTHING
+#ifdef DT_CAL_MANAGE
   case V_CAL_SETUP:                                // MENU, UP, DOWN, START; on a row calibrated here: ..., CLEAR, START
     if (k == 0) dt_back();
     else if (k == 1 || k == 2) dt_move(k == 1 ? -1 : 1);
@@ -3412,7 +3529,11 @@ static void dt_key(int k) {
 //------------------------------------------------------------------------------
 // Landscape touch coordinates (from the touch calibration) to portrait screen coordinates
 static void dt_touch_to_portrait(int lx, int ly, int *x, int *y) {
+#ifdef DT_FV2_DIMMER
+  if (DT_CFG_FLAGS & DT_FLAG_ROT_ALT) { *x = ly; *y = DT_H - 1 - lx; }     // the F V2's portrait layout is 532 high
+#else
   if (DT_CFG_FLAGS & DT_FLAG_ROT_ALT) { *x = ly; *y = LCD_WIDTH - 1 - lx; }
+#endif
   else                                { *x = LCD_HEIGHT - 1 - ly; *y = lx; }
 }
 
@@ -3456,7 +3577,7 @@ static void dt_touch(int lx, int ly) {
 #ifndef DT_V2                                        // the H4 first; the ports get it with their next builds
       if (i != U.sel) {                              // a tap on another row: "press again" does not follow it (#228)
         U.del_armed = 0; U.sd_armed = 0; U.sd_msg = NULL; U.dfu_armed = 0; U.cal_armed = 0;
-#ifdef DT_CAL_EVERYTHING
+#ifdef DT_CAL_MANAGE
         U.clr_armed = 0;
 #endif
       }
@@ -3531,6 +3652,17 @@ static void dt_jog_hold(int d) {
 }
 
 static void dt_ui_input(void) {
+#ifdef DT_PC_MODE
+  if (U.view == V_PC) {                            // keys and touch are taken and do nothing: the computer ends this screen
+    if (operation_requested & OP_LEVER) {
+      uint16_t status = btn_check();
+      if (status & EVT_BUTTON_SINGLE_CLICK) btn_wait_release();
+    }
+    if ((operation_requested & OP_TOUCH) && touch_check() == EVT_TOUCH_PRESSED) dt_touch_wait_up_or_cmd();
+    if (U.dirty && U.active) dt_render();
+    return;
+  }
+#endif
   if (operation_requested & OP_LEVER) {
     uint16_t status = btn_check();
     if (status & EVT_BUTTON_SINGLE_CLICK) {
@@ -3549,7 +3681,11 @@ static void dt_ui_input(void) {
     int d = (status & EVT_UP) ? 1 : (status & EVT_DOWN) ? -1 : 0;
     if (DT_CFG_FLAGS & DT_FLAG_ROT_ALT) d = -d;
     if (DT_CFG_FLAGS & DT_FLAG_JOG_REV) d = -d;
+#if !defined(DT_FV2) || defined(DT_F1)
     if (d && dt_jog_sets_value()) d = -d;          // up the list = up the value (issue #315)
+#endif
+    // Not on the F V2 family: its "jog" is a row of keys under the screen, and the right key has to
+    // move a marker right and raise a value, as it did before #315 (found by chrismyers2000, issue #187)
     if (d) { dt_move(d); dt_jog_hold(d); }
   }
   if (operation_requested & OP_TOUCH) {
