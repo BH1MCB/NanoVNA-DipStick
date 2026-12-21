@@ -94,7 +94,11 @@ enum { A_SMITH, A_RX, A_COAXT, A_COUNT };   // the SWR Chart is on the main menu
 #endif
 #define DT_FV2_VERSION "V0.17"    // the NanoVNA-F V2 port's own version (the same number is in NANOVNA_F_V2/Makefile)
 #if defined(DT_FV2)
-#ifdef DT_FV3                     // NanoVNA-F V3: its own version number (the same number is in NANOVNA_F_V2/Makefile)
+#if defined(DT_DEEPVNA)           // DeepVNA 101: its own version number (the same number is in NANOVNA_F_V2/Makefile)
+#undef DT_FV2_VERSION
+#define DT_FV2_VERSION "V0.2.3"
+#define DT_FV2_NAME "DeepVNA 101 port "
+#elif defined(DT_FV3)             // NanoVNA-F V3: its own version number (the same number is in NANOVNA_F_V2/Makefile)
 #undef DT_FV2_VERSION
 #define DT_FV2_VERSION "V0.2"
 #define DT_FV2_NAME "NanoVNA-F V3 port "
@@ -124,7 +128,11 @@ static void dt_fv2_set_lcd(const uint8_t id[3]) {
 }
 #endif
 // Settings entries
-#if defined(DT_FV2)
+#if defined(DT_DEEPVNA)
+// DeepVNA 101: like the F V2 (no SD card, no H4 generator chip, its own U-disk bootloader), but
+// with a dimmable backlight and a screen that can be turned over. Entries past S_COUNT are never listed.
+enum { S_THEME, S_BRIGHT, S_SCREEN, S_JOG, S_TOUCH, S_REF, S_ITU, S_ABOUT, S_COUNT, S_GEN = S_COUNT, S_BACKUP, S_RESTORE, S_DFU };
+#elif defined(DT_FV2)
 // NanoVNA-F V2: no SD card, no H4 generator chip, firmware goes in through its own
 // U-disk bootloader, and the screen has one way up. Entries past S_COUNT are never
 // listed (their code stays as is); they reuse S_COUNT's number on, so every index
@@ -162,7 +170,11 @@ static const dt_calrange_t dt_cal_ranges[] = {
 #ifdef DT_F1
   {"1-1.3 GHz", "1\x83" "1.3 GHz",     1000000000U, 1300000000U, 3},   // original NanoVNA-F: 23cm and ADS-B 1090
 #else
+#ifdef DT_DEEPVNA
+  {"1-1.5 GHz", "1\x83" "1.5 GHz",     1000000000U, 1500000000U, 3},   // 23cm, ADS-B (the DeepVNA stops at 1.5 GHz)
+#else
   {"1-3 GHz",   "1\x83" "3 GHz",       1000000000U, 3000000000U, 3},   // 23cm, ADS-B, 2.4 GHz
+#endif
 #endif
 };
 #define DT_CAL_PRESETS 4
@@ -633,7 +645,7 @@ static const char *dt_help_text(uint8_t view) {
 #endif
                           "Nothing here is needed to check an antenna. Antenna Check does that. Hold the push, or press MENU, to return to the main menu.";
   case V_MENU:     return
-#ifdef DT_FV2
+#if defined(DT_FV2) && !defined(DT_DEEPVNA)
                           "#GETTING AROUND\nThe left and right keys move (hold one to keep going), the middle key opens. Hold the middle key to go back. Where a screen says jog, it means those keys.\n"
                           "You can also tap rows and the keys along the bottom. Tap a title with a ? for its help page.\n"
 #else
@@ -865,6 +877,9 @@ static void dt_build_model(void) {
         }
         case 2: M.items[i].value = "NO CAL"; M.items[i].value_warn = 1; break;
         case 3: M.items[i].value = "scanning..."; break;
+#ifdef DT_DEEPVNA
+        case 4: M.items[i].value = "RF ERROR"; M.items[i].value_warn = 1; break;
+#endif
         default: M.items[i].value = "-"; break;
       }
     }
@@ -912,7 +927,11 @@ static void dt_build_model(void) {
 #ifdef DT_F1
     M.items[3].label = "1 to 1.3 GHz";
 #else
+#ifdef DT_DEEPVNA
+    M.items[3].label = "1 to 1.5 GHz";
+#else
     M.items[3].label = "1 to 3 GHz";
+#endif
 #endif
 #endif
     M.n_items = DT_CAL_PRESETS;
@@ -962,6 +981,10 @@ static void dt_build_model(void) {
     }
 #endif
     if (U.cal_busy)      dt_set_keys("BACK", "MEASURING", NULL, NULL);
+#ifdef DT_DEEPVNA
+    else if (U.cal_warn == 6) dt_set_keys("BACK", "MEASURE AGAIN", NULL, NULL);
+    else if (U.cal_warn == 7) dt_set_keys("BACK", "REDO OPEN", NULL, NULL);
+#endif
     else if (U.cal_warn == 5) dt_set_keys("BACK", "REDO OPEN", NULL, NULL);
     else if (U.cal_warn == 4) dt_set_keys("BACK", "IGNORE", "REDO OPEN", NULL);
     else if (U.cal_warn) dt_set_keys("BACK", "IGNORE", "MEASURE AGAIN", NULL);
@@ -971,6 +994,10 @@ static void dt_build_model(void) {
     M.screen = DT_SCR_CAL_DONE; M.title = "CALIBRATE"; M.cal = 1; M.cal_save_bad = U.cal_save_bad;
 #ifdef DT_S21
     M.cal_thru = (cal_status & CALSTAT_ET) != 0;
+#endif
+#ifdef DT_DEEPVNA
+    if (U.cal_save_bad) M.cal = dt_cal_state();
+    else if (journal_pending >= 0) M.cal_save_bad = 2; // durable journal, primary not restored
 #endif
     M.cal_name = dt_cal_name; M.cal_lo = cal_frequency0; M.cal_hi = cal_frequency1; M.cal_points = cal_sweep_points;
     int first = -1, last = -1;
@@ -1007,10 +1034,10 @@ static void dt_build_model(void) {
     M.screen = DT_SCR_LIST; M.title = "SETTINGS";
     M.items[S_THEME].label = "Theme";               M.items[S_THEME].value = dt_themes[M.theme].name;
     M.items[S_BRIGHT].label = "Brightness";         M.items[S_BRIGHT].value = bright;
-#if defined(DT_V2) && DT_SMALL
+#if defined(DT_V2) && !defined(DT_DEEPVNA) && DT_SMALL
     // The 2.8" V2_2's panel is not turned: the default rotation is upright
     M.items[S_SCREEN].label = "Screen";             M.items[S_SCREEN].value = (DT_CFG_FLAGS & DT_FLAG_ROT_ALT) ? "Flipped" : "Normal";
-#elif defined(DT_V2)
+#elif defined(DT_V2) && !defined(DT_DEEPVNA)
     // The SAA-2N's panel sits the other way round from the H4's: its upright
     // view is the alternative rotation, which the V2 host sets as its default
     M.items[S_SCREEN].label = "Screen";             M.items[S_SCREEN].value = (DT_CFG_FLAGS & DT_FLAG_ROT_ALT) ? "Normal" : "Flipped";
@@ -1042,7 +1069,10 @@ static void dt_build_model(void) {
            : U.sel == S_REF ? "75 " OHM " for TV coax and 75 " OHM " antennas. Calibrate with the usual 50 " OHM " LOAD."
            : U.sel == S_ITU ? "IARU Region 1 Europe/Africa, 2 Americas, 3 Asia-Pacific. Sets Antenna Check MODE targets and band edges."
            : U.sel == S_TOUCH ? "Use the stylus or a fingernail, not a fingertip. A fingertip gives a rough calibration, and taps then land a little off."
-#if defined(DT_FV2)
+#if defined(DT_DEEPVNA)
+           : U.sel == S_SCREEN ? "Pick Flipped if the picture is upside down with the ports on top. Touch and the knob follow."
+           : "CHANGE steps through each setting. Jog direction: if turning the knob moves the wrong way.";
+#elif defined(DT_FV2)
            : "CHANGE steps through each setting. Jog direction swaps what the left and right keys do.";
 #elif defined(DT_V2)
            : "CHANGE steps through each setting. Screen: change it if the picture is upside down.";
@@ -1585,6 +1615,10 @@ static const uint8_t dt_cal_type[3] = {CAL_OPEN, CAL_SHORT, CAL_LOAD};
 
 static void dt_cal_begin(uint8_t range) {
   freq_t lo, hi;
+#ifdef DT_DEEPVNA
+  dt_osl_begin();
+  U.have = false; U.tune_have = 0; U.cal_save_bad = 0;
+#endif
   U.cal_range = range;
   if (range < DT_CAL_PRESETS) {
     lo = dt_cal_ranges[range].lo; hi = dt_cal_ranges[range].hi;
@@ -1716,7 +1750,11 @@ static void dt_cal_advance(void) {
   U.cal_done |= 1 << U.cal_step;
   if (U.cal_step < 2) { U.cal_step++; U.dirty = true; return; }
   // All three done: compute and save
+#ifdef DT_DEEPVNA
+  if (U.cal_done != 7 || !cal_done()) { U.cal_done &= ~(1u << U.cal_step); U.cal_warn = 7; U.dirty = true; return; }
+#else
   cal_done();
+#endif
   dt_cal_repair();                           // spikes where the generator changes mode
 #ifdef DT_V2
   int slot = U.cal_range < DT_CAL_PRESETS ? dt_cal_ranges[U.cal_range].slot : DT_CAL_BAND_SLOT;
@@ -1724,7 +1762,14 @@ static void dt_cal_advance(void) {
   int slot = U.cal_range < DT_CAL_PRESETS ? dt_cal_ranges[U.cal_range].slot : dt_band_only_slot(cal_frequency0, cal_frequency1);
 #endif
   current_props._reserved = 0;               // a new calibration is never "imported"
+#ifdef DT_DEEPVNA
+  U.cal_save_bad = caldata_save(slot) != 0 || !dt_osl_saved_matches(slot);
+  if (U.cal_save_bad) dt_osl_abort();
+  else dt_osl_commit();
+  U.have = false; U.tune_have = 0; dt_sweep_fresh = false;
+#else
   U.cal_save_bad = caldata_save(slot) != 0 || !caldata_verify(slot);
+#endif
   if (U.cal_save_bad) DT_LOG("cal save %d did not verify", slot);
 #ifdef DT_CAL_EVERYTHING
   // A whole range replaces the older calibrations made here inside it (dt_cal_start() named them):
@@ -1867,6 +1912,9 @@ static void dt_cal_clear(void) {
 // The SHORT step showed the OPEN was really a LOAD: back to step 1
 static void dt_cal_redo_open(void) {
   U.cal_step = 0; U.cal_done = 0; U.cal_warn = 0;
+#ifdef DT_DEEPVNA
+  cal_status = 0;
+#endif
   U.dirty = true;
 }
 
@@ -1880,8 +1928,14 @@ static void dt_cal_measure(void) {
   U.cal_busy = 1; U.cal_warn = 0;
   dt_render();                                     // show "measuring" first
   last_button = 0;
+#ifdef DT_DEEPVNA
+  bool ok = cal_collect(dt_cal_type[U.cal_step]);
+  U.cal_busy = 0;
+  if (!ok) { U.cal_warn = 6; U.dirty = true; return; }
+#else
   cal_collect(dt_cal_type[U.cal_step]);
   U.cal_busy = 0;
+#endif
   U.cal_warn = dt_cal_check(U.cal_step);
   if (!U.cal_warn) dt_cal_advance();
   U.dirty = true;
@@ -1923,21 +1977,42 @@ static void dt_cable_measure(void) {
   dt_render();
   dt_cable_t a = {0}, b = {0}, c = {0};
   if (sa >= 0) {
+#ifdef DT_DEEPVNA
+    if (load_properties(sa) != 0) goto cable_failed;
+#else
     load_properties(sa);
+#endif
     dt_sweep_now(cal_frequency0, cal_frequency1, SWEEP_POINTS_MAX);
+#ifdef DT_DEEPVNA
+    if (!dt_sweep_fresh) goto cable_failed;
+#endif
     dt_cable_analyze(&a, 3600000, 28000000);
     if (!(a.flags & DT_CABLE_LOADED)) { U.cab_loss_hf = a.loss_hi; dt_cable_losses(); }
   }
   float len_a = DT_C_MPS * 0.66f * a.delay / 2;
   if (sb >= 0) {
+#ifdef DT_DEEPVNA
+    if (load_properties(sb) != 0) goto cable_failed;
+#else
     load_properties(sb);
+#endif
     dt_sweep_now(cal_frequency0, cal_frequency1, SWEEP_POINTS_MAX);
+#ifdef DT_DEEPVNA
+    if (!dt_sweep_fresh) goto cable_failed;
+#endif
     dt_cable_analyze(&b, 50000000, 146000000);
     if (!(b.flags & DT_CABLE_LOADED)) { U.cab_loss_vhf = b.loss_hi; dt_cable_losses(); }
   }
   if (sc >= 0) {                                  // LoRa: loss only (too fine to follow long cables)
+#ifdef DT_DEEPVNA
+    if (load_properties(sc) != 0) goto cable_failed;
+#else
     load_properties(sc);
+#endif
     dt_sweep_now(cal_frequency0, cal_frequency1, SWEEP_POINTS_MAX);
+#ifdef DT_DEEPVNA
+    if (!dt_sweep_fresh) goto cable_failed;
+#endif
     dt_cable_analyze(&c, 868000000, 915000000);
     if (!(c.flags & DT_CABLE_LOADED)) dt_cable_losses();
   }
@@ -1946,6 +2021,15 @@ static void dt_cable_measure(void) {
   bool a_ok = (a.flags & DT_CABLE_VALID) && !(a.flags & DT_CABLE_ALIAS);
   bool b_ok = (b.flags & DT_CABLE_VALID) && !(b.flags & DT_CABLE_ALIAS);
   U.cab = b_ok && (!a_ok || len_a < 15.0f) ? b : a_ok ? a : (a.flags ? a : b.flags ? b : c);
+#ifdef DT_DEEPVNA
+  goto cable_finish;
+cable_failed:
+  memset(&U.cab, 0, sizeof U.cab);
+  U.cab_nocal = 2;
+  U.cab_loss_hf = U.cab_loss_vhf = U.cab_loss_band = -1; U.cab_band = -1;
+  for (int i = 0; i < DT_LOSS_TBL; i++) U.cab_tbl[i] = -1;
+cable_finish:
+#endif
   U.cab_busy = 0;
   last_button = 0;
   if (dt_band >= 0) dt_select_band(dt_band);
@@ -2071,8 +2155,16 @@ static void dt_multi_scan(void) {
     if (slot < 0) { U.multi_state[i] = 2; continue; }
     U.multi_state[i] = 3;
     dt_render();
+#ifdef DT_DEEPVNA
+    if (slot != loaded && load_properties(slot) != 0) { loaded = -1; U.multi_state[i] = 4; continue; }
+    loaded = slot;
+#else
     if (slot != loaded) { load_properties(slot); loaded = slot; }
+#endif
     dt_sweep_now(dt_band_lo(b), dt_band_hi(b), 51);
+#ifdef DT_DEEPVNA
+    if (!dt_sweep_fresh) { U.multi_state[i] = 4; continue; }
+#endif
     int imin = 0;
     float smin = INFINITY;
     for (int k = 0; k < sweep_points; k++) {
@@ -2454,7 +2546,11 @@ static void dt_cx_short(void) {
   dt_render();
   dt_cable_t c;
   float z = dt_coaxtest_z0(&c);
+#ifdef DT_DEEPVNA
+  if (!(z > 0) || !isfinite(z)) U.cx_err = DT_CX_NOSHORT;
+#else
   if (z < 0) U.cx_err = DT_CX_NOSHORT;
+#endif
   else { U.cx_z0 = z; U.cx_step = 3; }
   dt_cx_restore();
 }
@@ -2474,6 +2570,13 @@ static void dt_cx_use_vf(void) {
   dt_go(V_CABLE, 0);
 }
 
+#ifdef DT_DEEPVNA
+static void dt_cal_cancel(void) {
+  dt_osl_abort();
+  U.have = false; U.tune_have = 0; U.cal_busy = 0;
+  dt_go(V_CAL_SETUP, U.cal_range);
+}
+#endif
 static void dt_open_check(void);
 static void dt_back(void) {
   switch (U.view) {
@@ -2493,9 +2596,14 @@ static void dt_back(void) {
 #ifdef DT_S21
       if (U.cal_step == 3) { dt_thru_skip(); break; }   // the THRU step: its way out is SKIP, or BACK to a PORT 2 screen
 #endif
+#ifdef DT_DEEPVNA
+      dt_cal_cancel();
+#else
       if (dt_band >= 0) dt_select_band(dt_band);
       else { int sl = dt_any_cal_slot(); if (sl >= 0) load_properties(sl); }
-      dt_go(V_CAL_SETUP, U.cal_range); break;
+      dt_go(V_CAL_SETUP, U.cal_range);
+#endif
+      break;
     case V_CAL_DONE:  dt_go(V_MENU, M_CHECK); break;
     case V_SETTINGS:  dt_go(V_MENU, M_SETTINGS); break;
     case V_ABOUT:     dt_go(V_SETTINGS, S_ABOUT); break;
@@ -3138,6 +3246,10 @@ static void dt_key(int k) {
     if (U.cal_step == 3) { if (k == 0) dt_thru_skip(); else dt_thru_measure(); break; }   // SKIP, MEASURE
 #endif
     if (k == 0) dt_back();
+#ifdef DT_DEEPVNA
+    else if (U.cal_warn == 6) dt_cal_measure();
+    else if (U.cal_warn == 7) dt_cal_redo_open();
+#endif
     else if (U.cal_warn == 5) dt_cal_redo_open();
     else if (U.cal_warn && k == 1) dt_cal_advance();
     else if (U.cal_warn == 4) dt_cal_redo_open();
@@ -3424,6 +3536,9 @@ static void dt_ui_input(void) {
     if (status & EVT_BUTTON_SINGLE_CLICK) {
       if (btn_wait_release() == EVT_BUTTON_DOWN_LONG) dt_back();
       else if (U.view == V_CHECK) { dt_mode_cycle(1); U.dirty = true; }   // jog push: next MODE (hold or MENU: back)
+#ifdef DT_DEEPVNA
+      else if (U.view == V_CAL_STEP && U.cal_warn == 7) dt_cal_redo_open();
+#endif
       else if (U.view == V_CAL_STEP && (U.cal_warn == 4 || U.cal_warn == 5)) dt_cal_redo_open();
       else if (U.view == V_CAL_STEP && U.cal_warn) dt_cal_measure();
       else dt_select();
