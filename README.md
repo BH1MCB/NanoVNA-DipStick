@@ -3,6 +3,17 @@
 DipStick makes a NanoVNA easy to use: hold it with the connectors on top, pick
 a band, and read one big number. It is free.
 
+**This page is DipStick's only official home.** There is no official DipStick page,
+group or account on Facebook, X (Twitter), Discord, Reddit or anywhere else. Dude
+Tested's own places are this GitHub account, the
+[Dude Tested channel on YouTube](https://www.youtube.com/@DudeTested),
+[hamradiodude.com](https://hamradiodude.com) and
+[Buy Me a Coffee](https://buymeacoffee.com/hamradiodude). Anyone elsewhere who says
+they are Dude Tested, or that they speak for the project, is not. The firmware comes
+from this page's [Releases](../../releases), and support happens in its
+[Issues](../../issues). Community tools named on this page, such as the browser
+installer at nanovna-dipstick.com, are run by their own authors.
+
 ## Start here
 
 ### 1. Find your unit
