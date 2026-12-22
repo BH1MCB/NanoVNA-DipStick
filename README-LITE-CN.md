@@ -1,6 +1,8 @@
 # DipStick Lite 简体中文版 / Simplified Chinese community fork
 
-适用设备：**2.8 英寸 NanoVNA-H（STM32F072），标准 Lite，支持 SD 卡**。不用于 NanoVNA-H4，也不是无 SD 的 `SMITH=1` 版。This is an unofficial community modification, not an upstream release or an endorsement.
+这是由 **BH1MCB** 独立维护的非官方简体中文修改版，修改仅在 **`BH1MCB/NanoVNA-DipStick` 的 `lite-cn` 分支**维护，不向上游仓库推送，也不代表原作者或上游项目发布。这个分支的修改和问题请反馈到本 Fork。This is an independently maintained, unofficial fork; it is not an upstream release or endorsement.
+
+适用设备：**2.8 英寸 NanoVNA-H（STM32F072），标准 Lite，支持 SD 卡**。不用于 NanoVNA-H4，也不是无 SD 的 `SMITH=1` 版。
 
 ## 上游与许可证 / Upstream and license
 
@@ -17,7 +19,7 @@
 
 ## 修改声明 / Modification notice
 
-本分支对上游源码作了修改，整理日期为 **2026-12-21**。不是上游发行版。下列是相对原始标签的固件差异；原版权不变。
+修改维护者：**BH1MCB**。首版源码提交：`1f9bf00`；修改整理日期：**2026-12-21**。下表只列本 Fork 相对上游 `lite-0.18-test4` 的新增或修改内容。上游原有功能、版权与署名不归为本 Fork 的新增成果。
 
 | 部分 | 改动 |
 |---|---|
@@ -54,4 +56,4 @@ python tools/lite-cn/make_cnfon.py tools/lite-cn/cn_strings.csv NotoSansCJKsc-Re
 
 ## 验证范围
 
-此前 Windows 工具离线回归、生产绘制代码桌面模拟及假 Flash 测试已完成；不是对实体设备的验收。发布前按 Release 草稿复核刷写与恢复、两种方向 LCD 截屏、首次加载/更新字库、校时、断电后呼号和强光可读性。若尚未覆盖，标为 pre-release，列出未测项，不宣称真机通过。
+首版提供源码，不附 Windows PC 工具或预编译中文字库。已做桌面绘制模拟和配置存储测试，尚未完成全部真机验收。若另行发布固件二进制，请在同一发布页提供完整对应源码并注明未测项；不要将上游发布包与本 Fork 的二进制混用。
