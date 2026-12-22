@@ -30,6 +30,22 @@
 | `tools/sim/dtl_sim.c`、`tools/sim/storage_test.c` | 八宫格导航、RTC、呼号、旧配置兼容及校准区隔离等回归。 |
 | `tools/lite-cn/` | 新增翻译词表和点阵生成源码；词表是修改译文的主文件。 |
 
+### 真机截图 / Device screenshots
+
+以下是 2.8 英寸 NanoVNA-H 的 240×320 LCD 回读原图，用于展示界面，不代表固件已完成真机验收或测量精度验证。截图不附字库文件，也不是发布候选二进制的验收记录。
+
+| 八宫格主菜单：时钟、电量和底部呼号 | 设置页：自定义呼号 |
+| --- | --- |
+| ![八宫格主菜单，琥珀高亮选中设置](doc/lite-cn-screenshots/main-menu.png) | ![设置页显示自定义呼号选项](doc/lite-cn-screenshots/settings-callsign.png) |
+
+| 天线检测：未接负载提示 | 驻波图：曲线与驻波过高提示 | 短波总览：各频段读数 |
+| --- | --- | --- |
+| ![天线检测页面显示未接负载](doc/lite-cn-screenshots/antenna-check.png) | ![驻波图页面显示驻波过高](doc/lite-cn-screenshots/swr-chart.png) | ![短波总览页面显示多个频段的驻波读数](doc/lite-cn-screenshots/hf-overview.png) |
+
+| 调谐模式：过量程提示 | 调谐模式：SWR 4.46 | 调谐模式：SWR 1.48 |
+| --- | --- | --- |
+| ![调谐模式显示红色的高提示](doc/lite-cn-screenshots/tune-high.png) | ![调谐模式显示红色的 4.46](doc/lite-cn-screenshots/tune-swr-4-46.png) | ![调谐模式显示绿色的 1.48](doc/lite-cn-screenshots/tune-swr-1-48.png) |
+
 ## 构建与安装 / Build and installation
 
 需 GNU Make、ARM GNU Toolchain、可用的 POSIX shell；本地使用 ARM GCC 13.2.1 / GNU Make 4.4.1。ChibiOS、FatFs 及板级配套源码已在树内。
