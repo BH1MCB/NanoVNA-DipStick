@@ -183,9 +183,19 @@ static int caldata_save(int id) {
   slot_used[id] = true;
   return 0;
 }
+#define __USE_RTC__
+#define RTC_ISR_INITS (1u << 4)
+#define RTC_ISR_RSF   (1u << 5)
+static struct { uint32_t ISR, TR; } sim_rtc;
+#define RTC (&sim_rtc)
+#define rtc_get_tr_bcd() (sim_rtc.TR)
+#define rtc_get_dr_bcd() (0u)
 static int sim_vbat = 3950;
 static int adc_vbat_read(void) { return sim_vbat; }
-static int config_save(void) { config_saves++; return 0; }
+#define DTL_CALL_MAX 12
+static char dtl_call[DTL_CALL_MAX + 1];
+static bool sim_config_fail;
+static int config_save(void) { config_saves++; return sim_config_fail ? -1 : 0; }
 static void lcd_set_rotation(uint8_t r) { rotation = r; }
 static void lcd_set_flip(bool f) { rotation = f ? 2 : 0; }
 static void lcd_setBrightness(int b) { brightness_set = b; }
@@ -389,6 +399,29 @@ void dt_at_freq(freq_t f, float *s, float *r, float *x);
 static int dfu_entered;
 static void ui_enter_dfu(void) { dfu_entered++; }
 #include "../../vna_modules/dtl_fonts.c"
+#ifdef DTL_CN_HOST
+// Feed the production CNF2 reader using the same seek/read interface as FatFs.
+typedef unsigned int UINT;
+#define FR_OK 0
+#define FR_NO_FILE 4
+typedef int FRESULT;
+#define FA_READ 1
+static FILE *fs_file;
+static const char *sim_cn_path;
+#define f_mount(volume, path, opt) FR_OK
+static int f_open(FILE *unused, const char *name, int mode) {
+  (void)unused; (void)name; (void)mode;
+  fs_file = fopen(sim_cn_path, "rb");
+  return fs_file ? FR_OK : 1;
+}
+static int f_lseek(FILE *f, uint32_t off) { return fseek(f, off, SEEK_SET); }
+static int f_read(FILE *f, void *buf, UINT n, UINT *nr) {
+  *nr = (UINT)fread(buf, 1, n, f);
+  return ferror(f) ? 1 : FR_OK;
+}
+#define f_close fclose
+#include "../../vna_modules/dtl_cn.c"
+#endif
 static long l_decoded;            // pixels l_text decoded (see L_COUNT in dtl_ui.c)
 #define L_COUNT(n) (l_decoded += (n))
 static const char *sim_keys[4];   // the soft key labels as last drawn (see L_KEYS_HOOK in dtl_ui.c)
@@ -460,7 +493,12 @@ static void push(void)      { q_btn = EVT_BUTTON_SINGLE_CLICK; q_release = EVT_B
 static void long_push(void) { q_btn = EVT_BUTTON_SINGLE_CLICK; q_release = EVT_BUTTON_DOWN_LONG; act(); }
 static void jog(int d)      { q_btn = d > 0 ? EVT_UP : EVT_DOWN; act(); }
 static void jog_hold(int d, int ms) { hold_mask = d > 0 ? BUTTON_UP : BUTTON_DOWN; hold_until = sim_now + ms; jog(d); hold_until = 0; }
-static void tap(int x, int y) { q_touch_x = y; q_touch_y = LCD_HEIGHT - 1 - x; /* portrait -> landscape panel */ q_touch_phase = 1; operation_requested |= OP_TOUCH; dt_ui_input(); loop_once(); }
+static void tap(int x, int y) {
+  // Convert the intended portrait tap into the physical panel coordinates.
+  if (rotation == L_ROT_PORTRAIT_ALT) { q_touch_x = LCD_WIDTH - 1 - y; q_touch_y = x; }
+  else { q_touch_x = y; q_touch_y = LCD_HEIGHT - 1 - x; }
+  q_touch_phase = 1; operation_requested |= OP_TOUCH; dt_ui_input(); loop_once();
+}
 // Press the soft key with this label (by name, so a test still presses the same key when the layout changes)
 static void keyl(const char *label) {
   if (L.dirty || L.live) l_render();               // as the unit would have drawn it by now
@@ -511,6 +549,26 @@ static void text_cost(const char *str, int size) {
 }
 
 int main(int argc, char **argv) {
+#if defined(DTL_CN_HOST) && !defined(DT_LITE_SMITH)
+  if (argc == 3 && !strcmp(argv[1], "--preview-cn")) {
+    sim_cn_path = argv[2]; dtl_cn_init();
+    if (!cn_ok) return 2;
+    strcpy(dtl_call, "N0CALL/7");
+    sim_vbat = 3974;
+    sim_rtc.ISR = RTC_ISR_INITS | RTC_ISR_RSF;
+    sim_rtc.TR = 0x204800;
+    dt_ui_start();
+    screen("a_menu_cn");
+    l_missing = 0;
+    l_go(LV_MENU, LM_SET); push();
+    screen("a_settings_cn");
+    L.sel = LM_CALL - LM_GEN; push();
+    screen("a_callsign_cn");
+    expect("CNF2 editor glyphs present", !l_missing);
+    fclose(fs_file);
+    return fails != 0;
+  }
+#endif
   printf("DipStick Lite simulator\n");
   expect("text at the right screen edge returns without drawing",
          l_text(L_W, 0, 0, 1, C_TEXT, C_BG, "X") == 0);
@@ -918,9 +976,9 @@ int main(int argc, char **argv) {
     for (int r = 0; r < L_CAL_PRESETS; r++)
       if (24 + l_width_f(f, "CALIBRATE") + 4 > L_W - 4 - bw - 6 - l_width_f(f, l_cal_ranges[r].name)) tight++;
     expect("title, band name and battery fit side by side", tight == 0);
-    sim_vbat = 3950; L.view = LV_MENU; L.sel = LM_CHECK; screen("menu_battery");
+    sim_vbat = 3950; l_go(LV_SETTINGS, 0); screen("settings_battery");
     expect("3.95 V shows 83%", l_bat_pct == 83 && l_bat_w == bw);
-    sim_vbat = 4200; screen("menu_battery_full"); expect("4.2 V (charging) shows 100%", l_bat_pct == 100);
+    sim_vbat = 4200; screen("settings_battery_full"); expect("4.2 V (charging) shows 100%", l_bat_pct == 100);
     // Antenna Check on GMRS/FRS, the longest band name
     int gm = -1; for (int b = 0; b < DT_BAND_COUNT; b++) if (!strcmp(dt_bands[b].name, "GMRS/FRS")) gm = b;
     expect("GMRS/FRS band found", gm >= 0);
@@ -944,20 +1002,27 @@ int main(int argc, char **argv) {
     int y0 = L_BAR_H + L_ROWS * L_ROW_H;
     l_open_band(5); l_go(LV_CHECK, 0); loop_once(); loop_once();   // its SWR graph reaches into that strip
     long_push(); expect("back on the menu", L.view == LV_MENU);
-    int ink = 0; for (int y = y0; y < L_KEYS_Y; y++) for (int x = 0; x < L_W; x++) if (fb[y][x][0] | fb[y][x][1] | fb[y][x][2]) ink++;
 #ifdef DT_LITE_SMITH
+    int ink = 0; for (int y = y0; y < L_KEYS_Y; y++) for (int x = 0; x < L_W; x++) if (fb[y][x][0] | fb[y][x][1] | fb[y][x][2]) ink++;
     expect("under the list: only MORE BELOW (Settings is the ninth row on the Smith build, issue #118)", ink > 0 && LM_MAIN_N > L_ROWS);
     { L.sel = LM_MAIN_N - 1; L.dirty = true; l_render();
       expect("at the last row the list has scrolled and Settings is on screen", L.top == LM_MAIN_N - L_ROWS && L.sel == LM_SET);
       screen("menu_more_above"); L.sel = 0; L.top = 0; L.dirty = true; l_render(); }
 #else
-    expect("nothing left over from Antenna Check under the list", ink == 0 && LM_MAIN_N <= L_ROWS);
+    int ink = 0;
+    for (int y = L_H - L_MENU_FOOT; y < L_H; y++)
+      for (int x = 0; x < L_W; x++) if (memcmp(fb[y][x], fb[0][0], sizeof fb[y][x])) ink++;
+    expect("empty footer is solid amber, matching the header", ink == 0 && fb[0][0][0] > fb[0][0][1] && fb[0][0][1] > fb[0][0][2]);
 #endif
     screen("menu_strip_clear");
     L.sel = 0; L.top = 0; L.dirty = true; l_render();
     uint8_t fl = L_CFG_FLAGS, bd = L_CFG_BAND;
+#ifdef DT_LITE_SMITH
     tap(120, y0 + (L_KEYS_Y - y0) / 2);
-    expect("a tap under the last row opens nothing (it was the hidden next row)", L.view == LV_MENU && L.sel == 0 && L_CFG_FLAGS == fl && L_CFG_BAND == bd);
+#else
+    tap(120, L_H - 8);
+#endif
+    expect("a tap below the menu opens nothing", L.view == LV_MENU && L.sel == 0 && L_CFG_FLAGS == fl && L_CFG_BAND == bd);
     L.view = LV_BANDS; L.sel = 0; L.top = 0; L.dirty = true; l_render();
     tap(120, y0 + 4); expect("same on the band list", L.view == LV_BANDS && L.sel == 0);
     tap(120, y0 - 4); expect("the last row on screen still opens", L.view == LV_CHECK && dt_band == L_ROWS - 1);
@@ -1040,8 +1105,88 @@ int main(int argc, char **argv) {
       keyl(label); expect(what ": " label " leads to " #ok, (ok)); } while (0)
     l_open_band(5);
     l_go(LV_MENU, 0); L.dirty = true; l_render();
-    expect("Main menu: nothing to leave, then UP, DOWN, OPEN", !sim_keys[0] && !strcmp(sim_keys[1], "UP") && !strcmp(sim_keys[2], "DOWN") && !strcmp(sim_keys[3], "OPEN"));
-    tap(210, 300); expect("...and a tap where the way out would be (bottom right) does nothing", L.view == LV_MENU && L.sel == 0);
+#ifdef DT_LITE_SMITH
+    expect("Smith main menu retains list navigation", !sim_keys[0] && !strcmp(sim_keys[1], "UP") && !strcmp(sim_keys[2], "DOWN") && !strcmp(sim_keys[3], "CONFIRM"));
+#else
+    static const uint8_t views[LM_MAIN_N] = {LV_CHECK, LV_TUNE, LV_CHART, LV_HF, LV_CABLE, LV_COAX, LV_CAL_SETUP, LV_SETTINGS};
+    int area[LM_MAIN_N] = {0}, valid = 1;
+    for (int y = 0; y < L_H; y++) for (int x = 0; x < L_W; x++) {
+      int id = l_menu_hit(x, y);
+      int expected = y < L_MENU_TOP || y >= L_H - L_MENU_FOOT ? -1 :
+                     2 * ((y - L_MENU_TOP) / L_MENU_H) + x / L_MENU_W;
+      valid &= id == expected;
+      if (id >= 0 && id < LM_MAIN_N) area[id]++;
+    }
+    for (int i = 0; i < LM_MAIN_N; i++) valid &= area[i] == L_MENU_W * L_MENU_H;
+    expect("eight equal tap areas; status bars and off-screen ignored", valid && l_menu_hit(-1, L_MENU_TOP) < 0 && l_menu_hit(0, -1) < 0 && l_menu_hit(L_W, L_MENU_TOP) < 0 && l_menu_hit(0, L_H) < 0);
+    for (int i = 0; i < LM_MAIN_N; i++) {
+      l_go(LV_MENU, LM_CHECK);
+      tap((i & 1) ? L_W - 1 : 0, L_MENU_TOP + (i / 2 + 1) * L_MENU_H - 1);
+      expect(l_menu_label(i), L.view == views[i]);
+      long_push(); expect("back restores the tile selection", L.view == LV_MENU && L.sel == i);
+    }
+    l_go(LV_MENU, LM_CHECK); loop_once();
+    jog(-1); expect("jog wraps backwards to Settings", L.view == LV_MENU && L.sel == LM_SET);
+    jog(1); expect("jog wraps forward to Antenna Check", L.view == LV_MENU && L.sel == LM_CHECK);
+    jog(1); push(); expect("jog push opens highlighted Tune Mode", L.view == LV_TUNE);
+    long_push();
+    dt_band = -1; l_go(LV_MENU, LM_CHART); push();
+    expect("SWR Chart opens the initial band picker when needed", L.view == LV_BANDS);
+    long_push(); expect("cancelling the picker restores the SWR Chart tile", L.view == LV_MENU && L.sel == LM_CHART);
+    l_open_band(5);
+    l_go(LV_MENU, LM_SET);
+    tap(10, L_MENU_TOP - 1); tap(10, L_H - L_MENU_FOOT);
+    expect("status bar touches never choose a tile", L.view == LV_MENU && L.sel == LM_SET);
+    sim_vbat = 4200; loop_once();
+    uint64_t header = golden_hash(fb, L_MENU_TOP * sizeof fb[0]);
+    uint64_t rest = golden_hash(fb[L_MENU_TOP], (L_H - L_MENU_TOP) * sizeof fb[0]);
+    sim_vbat = -1; loop_once();
+    expect("lost battery reading clears only the header field", header != golden_hash(fb, L_MENU_TOP * sizeof fb[0]) &&
+           rest == golden_hash(fb[L_MENU_TOP], (L_H - L_MENU_TOP) * sizeof fb[0]));
+    sim_vbat = 3950; loop_once();
+    uint64_t unset = golden_hash(fb, L_MENU_TOP * sizeof fb[0]);
+    sim_rtc.TR = 0x235958; sim_rtc.ISR = RTC_ISR_INITS; loop_once();
+    expect("unsynchronized RTC leaves the placeholder intact", unset == golden_hash(fb, L_MENU_TOP * sizeof fb[0]));
+    sim_rtc.ISR |= RTC_ISR_RSF; loop_once();
+    uint64_t late = golden_hash(fb, L_MENU_TOP * sizeof fb[0]);
+    expect("RTC time replaces placeholder without changing tiles or footer", late != unset &&
+           rest == golden_hash(fb[L_MENU_TOP], (L_H - L_MENU_TOP) * sizeof fb[0]));
+    sim_rtc.TR = 0x235959; loop_once();
+    expect("seconds do not change the displayed time", late == golden_hash(fb, L_MENU_TOP * sizeof fb[0]));
+    sim_rtc.TR = 0; loop_once();
+    expect("midnight updates the minute display", late != golden_hash(fb, L_MENU_TOP * sizeof fb[0]) &&
+           unset != golden_hash(fb, L_MENU_TOP * sizeof fb[0]));
+    sim_rtc.TR = 0x126a00; loop_once();
+    expect("invalid RTC BCD restores the placeholder", unset == golden_hash(fb, L_MENU_TOP * sizeof fb[0]));
+    sim_rtc.ISR = 0;
+    L_CFG_FLAGS ^= L_FLAG_ROT_ALT; l_rotate();
+    tap(L_W - 1, L_H - L_MENU_FOOT - 1);
+    expect("bottom right opens Settings in the alternate orientation", L.view == LV_SETTINGS);
+    L_CFG_FLAGS ^= L_FLAG_ROT_ALT; l_rotate();
+#endif
+    {
+      int before = config_saves;
+      l_go(LV_SETTINGS, SX(LM_CALL)); push();
+      expect("call opens empty", L.view == LV_CALL && !L.call_edit[0]);
+      jog(-1); expect("call controls wrap to Back", L.sel == LC_BACK);
+      jog(1); push();
+      tap(15, L_CALL_Y + 4 * L_CALL_H + 10); // 6
+      tap(4 * L_CALL_W + 15, L_CALL_Y + 4 * L_CALL_H + 10); // slash
+      expect("edit draft using jog and touch", !strcmp(L.call_edit, "A6/") && config_saves == before);
+      for (int i = 0; i < 20; i++) l_call_press(1);
+      expect("call input stops at 12 chars", strlen(L.call_edit) == DTL_CALL_MAX);
+      l_call_press(LC_DEL); expect("backspace removes one char", strlen(L.call_edit) == DTL_CALL_MAX - 1);
+      long_push(); expect("back discards unsaved call", L.view == LV_SETTINGS && !dtl_call[0]);
+      push(); l_call_press(0);
+      sim_config_fail = true; l_call_press(LC_SAVE); sim_config_fail = false;
+      expect("failed save keeps draft and old call", L.view == LV_CALL && L.call_fail && !dtl_call[0] && !strcmp(L.call_edit, "A"));
+      tap(2 * L_W / 4 + 10, L_KEYS_Y + 10);
+      expect("save returns and publishes call", L.view == LV_SETTINGS && !strcmp(dtl_call, "A") && config_saves == before + 2);
+      push(); l_call_press(LC_SAVE);
+      expect("saving unchanged call does not write", config_saves == before + 2);
+      push(); tap(L_W / 4 + 10, L_KEYS_Y + 10); l_call_press(LC_SAVE);
+      expect("clear and save removes the call", !dtl_call[0] && config_saves == before + 3);
+    }
     WAYOUT("Antenna Check",          l_go(LV_CHECK, 0),                                    "MENU", L.view == LV_MENU && L.sel == LM_CHECK);
     WAYOUT("Band list",              l_go(LV_BANDS, 0),                                    "MENU", L.view == LV_MENU);
     WAYOUT("Tune Mode",              l_tune_open(),                                        "MENU", L.view == LV_MENU && L.sel == LM_TUNE);

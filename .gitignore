@@ -9,3 +9,11 @@ python
 TAGS
 .emacs-dirvars
 *png
+!tools/lite-cn/make_cnfon.py
+# Generated locale assets and personal device dumps are not source files.
+/CN.FON
+/tools/lite-cn/*.FON
+/tools/lite-cn/*.otf
+/tools/lite-cn/*.ttf
+/tools/lite-cn/__pycache__/
+/DipStick-Output/

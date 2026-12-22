@@ -9,7 +9,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include <windows.h>
+#undef KP_G
+#define strcmpi vna_test_strcmpi
+#else
 #include <sys/mman.h>
+#endif
 #include "ch.h"
 #include "nanovna.h"
 
@@ -47,8 +53,12 @@ static void fill_props(int seed) {
 }
 
 int main(void) {
+#ifdef _WIN32
+  flash = VirtualAlloc((void *)FLASH_START_ADDRESS, FLASH_TOTAL_SIZE, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+#else
   flash = mmap((void *)FLASH_START_ADDRESS, FLASH_TOTAL_SIZE, PROT_READ | PROT_WRITE,
                MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
+#endif
   if (flash != (void *)FLASH_START_ADDRESS) { printf("can't map the fake flash at 0x%08x\n", FLASH_START_ADDRESS); return 2; }
   memset(flash, 0xff, FLASH_TOTAL_SIZE);
   printf("Layout: %d slots of %d bytes at 0x%08x, config at 0x%08x, properties_t %u bytes\n",
@@ -100,6 +110,28 @@ int main(void) {
   memset(&config, 0, sizeof config);
   expect("config saves and loads", config_recall() == 0 && config._xtal_freq == 26000000);
   expect("saving config leaves the slots alone", get_properties(SAVEAREA_MAX - 1) != NULL);
+
+#ifdef __DT_LITE__
+  config_t legacy = config;
+  strcpy(dtl_call, "BG1ABC/12345");
+  expect("maximum length call saves", config_save() == 0);
+  expect("legacy settings byte prefix unchanged", !memcmp((const void*)SAVE_CONFIG_ADDR, &legacy, sizeof legacy));
+  memset(dtl_call, 0, sizeof dtl_call);
+  expect("reboot reloads the call", config_recall() == 0 && !strcmp(dtl_call, "BG1ABC/12345"));
+  config._xtal_freq++;
+  config_save();
+  memset(dtl_call, 0, sizeof dtl_call);
+  expect("unrelated settings save preserves the call", config_recall() == 0 && !strcmp(dtl_call, "BG1ABC/12345"));
+  ((uint8_t*)SAVE_CONFIG_ADDR)[sizeof(config) + 4] ^= 1;
+  expect("corrupt call record does not invalidate settings", config_recall() == 0 && !dtl_call[0] && config._xtal_freq == 26000001);
+  strcpy(dtl_call, "A1"); config_save();
+  dtl_call[0] = 0; config_save();
+  strcpy(dtl_call, "A1");
+  expect("cleared call stays empty on reboot", config_recall() == 0 && !dtl_call[0]);
+  flash_program_half_word_buffer((uint16_t*)SAVE_CONFIG_ADDR, (uint16_t*)&legacy, sizeof legacy);
+  expect("old page loads normally without a call", config_recall() == 0 && !dtl_call[0] && config._xtal_freq == 26000000);
+  expect("call saves leave the calibration slots alone", get_properties(SAVEAREA_MAX - 1) != NULL);
+#endif
 
   printf("6. A slot saved with time domain (TDR) on, as the stock firmware can leave it (#218)\n");
   fill_props(70);

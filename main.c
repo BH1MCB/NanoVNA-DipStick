@@ -24,6 +24,9 @@
 #include "usbcfg.h"
 #include "si5351.h"
 #include "nanovna.h"
+#ifdef __DT_LITE__
+#include "vna_modules/dtl_cn.h"
+#endif
 
 #include <chprintf.h>
 #include <string.h>
@@ -861,6 +864,20 @@ void capture_rle8(void) {
 
 VNA_SHELL_FUNCTION(cmd_capture)
 {
+#ifdef __DT_LITE__
+  // Native orientation for the debug tool, without touching the legacy capture protocol.
+  if (argc == 1 && strcmp(argv[0], "portrait") == 0) {
+    if (!(lcd_get_rotation() & 1)) { shell_printf("Portrait screen required\r\n"); return; }
+    lcd_bulk_finish();
+    shell_printf("DTLCAP1 240 320 RGB565BE\r\n");
+    for (int y = 0; y < LCD_WIDTH; y += 2) {
+      lcd_read_memory(0, y, LCD_HEIGHT, 2, (uint16_t *)spi_buffer);
+      if (streamWrite(shell_stream, (const uint8_t *)spi_buffer, 2 * LCD_HEIGHT * sizeof(uint16_t))
+          != 2 * LCD_HEIGHT * sizeof(uint16_t)) break;
+    }
+    return;
+  }
+#endif
   (void)argc;
   (void)argv;
   // DipStick draws in portrait: the panel is then 240 wide, and reading LCD_WIDTH
@@ -2907,6 +2924,80 @@ VNA_SHELL_FUNCTION(cmd_release)
 }
 #endif
 
+#if defined(__DT_LITE__) && defined(__USE_SD_CARD__)
+// One fixed destination. Receive a sector at a time, then verify it from SD
+// before moving it into place. Never overwrite an active font in place.
+static uint32_t cn_crc32(uint32_t crc, const uint8_t *p, unsigned n) {
+  while (n--) {
+    crc ^= *p++;
+    for (int i = 0; i < 8; i++) crc = (crc >> 1) ^ ((crc & 1) ? 0xedb88320u : 0);
+  }
+  return crc;
+}
+
+VNA_SHELL_FUNCTION(cmd_cn_upload)
+{
+  BaseChannel *ch = (BaseChannel *)shell_stream;
+  if (ch != (BaseChannel *)&SDU1 || argc != 2 || my_atoui(argv[0]) != CN_FILE_SIZE) {
+    shell_printf("DTCN1 ERR ARGS\r\n");
+    return;
+  }
+  uint32_t expected = my_atoui(argv[1]);
+  uint8_t *buf = (uint8_t *)spi_buffer;
+  const char *err = "SD";
+  bool opened = false;
+  dtl_cn_close();
+  if (f_mount(fs_volume, "", 1) != FR_OK) goto done;
+  FRESULT rc = f_mkdir("DIPSTICK");
+  if (rc != FR_OK && rc != FR_EXIST) goto done;
+  if (f_open(fs_file, CN_STAGE_PATH, FA_CREATE_ALWAYS | FA_READ | FA_WRITE) != FR_OK) goto done;
+  opened = true;
+  if (chnWriteTimeout(ch, (const uint8_t *)"DTCN1 READY\r\n", 13, MS2ST(3000)) != 13) goto done;
+  for (uint32_t left = CN_FILE_SIZE; left;) {
+    UINT n = left < 512 ? left : 512, got;
+    err = "LINK";
+    if (chnReadTimeout(ch, buf, n, MS2ST(3000)) != n) goto done;
+    err = "FORMAT";
+    if (left == CN_FILE_SIZE && memcmp(buf, "CNF2\x02\x00\x00\x00", 8)) goto done;
+    err = "SD";
+    if (f_write(fs_file, buf, n, &got) != FR_OK || got != n) goto done;
+    left -= n;
+    err = "LINK";
+    if (left && chnWriteTimeout(ch, (const uint8_t *)"+", 1, MS2ST(3000)) != 1) goto done;
+  }
+  err = "VERIFY";
+  if (f_sync(fs_file) != FR_OK || f_close(fs_file) != FR_OK) goto done;
+  opened = false;
+  if (f_open(fs_file, CN_STAGE_PATH, FA_READ) != FR_OK) goto done;
+  opened = true;
+  if (f_size(fs_file) != CN_FILE_SIZE) goto done;
+  uint32_t crc = ~0u;
+  for (uint32_t left = CN_FILE_SIZE; left;) {
+    UINT n = left < 512 ? left : 512, got;
+    if (f_read(fs_file, buf, n, &got) != FR_OK || got != n) goto done;
+    crc = cn_crc32(crc, buf, n);
+    left -= n;
+  }
+  if (~crc != expected || f_close(fs_file) != FR_OK) goto done;
+  opened = false;
+  err = "REPLACE";
+  rc = f_stat(CN_PATH, NULL);
+  if (rc == FR_OK) {
+    rc = f_unlink(CN_BACKUP_PATH);
+    if (rc != FR_OK && rc != FR_NO_FILE) goto done;
+    if (f_rename(CN_PATH, CN_BACKUP_PATH) != FR_OK) goto done;
+  } else if (rc != FR_NO_FILE) goto done;
+  if (f_rename(CN_STAGE_PATH, CN_PATH) != FR_OK) goto done;
+  err = NULL;
+done:
+  if (opened) f_close(fs_file);
+  dtl_cn_init(); // also tries CN.BAK if the final rename did not complete
+  dtl_ui_redraw();
+  if (err) shell_printf("DTCN1 ERR %s\r\n", err);
+  else shell_printf("DTCN1 OK %08x\r\n", expected);
+}
+#endif
+
 #ifdef ENABLE_SD_CARD_COMMAND
 #ifndef __USE_SD_CARD__
 #error "Need enable SD card support __USE_SD_CARD__ in nanovna.h, for use ENABLE_SD_CARD_COMMAND"
@@ -3051,6 +3142,9 @@ static const VNAShellCommand commands[] =
     {"bandwidth"   , cmd_bandwidth   , CMD_RUN_IN_LOAD},
 #ifdef __USE_RTC__
     {"time"        , cmd_time        , CMD_RUN_IN_UI},
+#endif
+#if defined(__DT_LITE__) && defined(__USE_SD_CARD__)
+    {"cn_upload"   , cmd_cn_upload   , CMD_WAIT_MUTEX|CMD_BREAK_SWEEP|CMD_RUN_IN_UI|CMD_USE_BUS},
 #endif
 #ifdef ENABLE_SD_CARD_COMMAND
     {"sd_list"     , cmd_sd_list     , CMD_WAIT_MUTEX|CMD_BREAK_SWEEP|CMD_RUN_IN_UI|CMD_USE_BUS},
@@ -3534,6 +3628,9 @@ int main(void)
  */
 #ifdef __USE_SD_CARD__
   disk_initialize(0);
+#ifdef __DT_LITE__
+  dtl_cn_init();                 // mount and open DIPSTICK/CN.FON if present
+#endif
 #elif defined(DT_LITE_SMITH)
   sd_card_to_spi_mode();       // the same switch, in the build with no SD card support (issue #180)
 #endif

@@ -172,7 +172,7 @@ CSRC = $(STARTUPSRC) \
 ifeq ($(TARGET),F303)
 CSRC += vna_modules/dt_gfx.c vna_modules/dt_fonts.c vna_modules/dt_screens.c
 else
-CSRC += vna_modules/dtl_fonts.c
+CSRC += vna_modules/dtl_fonts.c vna_modules/dtl_cn.c
 endif
 
 # C++ sources that can be compiled in ARM or THUMB mode depending on the global

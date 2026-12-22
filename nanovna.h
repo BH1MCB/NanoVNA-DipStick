@@ -1150,6 +1150,9 @@ float dt_swr_at_freq(freq_t f);
 #define __DT_UI__
 bool dt_ui_active(void);
 bool dt_ui_draw(uint16_t redraw);   // called from draw_all(), true if it drew the screen
+#ifdef __DT_LITE__
+void dtl_ui_redraw(void);
+#endif
 extern bool dt_sweep_fresh;         // main.c: a completed sweep of the current frequencies
 #ifdef __DT_LITE__
 // Who paused sweeping from the console, so Lite knows when to start it again (main.c, issue #174)
@@ -1626,6 +1629,10 @@ int caldata_recall(uint32_t id);
 const properties_t *get_properties(uint32_t id);
 
 int config_save(void);
+#ifdef __DT_LITE__
+#define DTL_CALL_MAX 12
+extern char dtl_call[DTL_CALL_MAX + 1];
+#endif
 int config_recall(void);
 
 void clear_all_config_prop_data(void);

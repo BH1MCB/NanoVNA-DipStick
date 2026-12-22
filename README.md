@@ -1,5 +1,7 @@
 # DipStick: Dude Tested and Friends firmware for the NanoVNA
 
+> This branch is an unofficial Simplified Chinese modification for the 2.8-inch NanoVNA-H (STM32F072). See [中文版：改动、构建与许可](README-LITE-CN.md). The original upstream README follows; other models listed there are not targets of this fork.
+
 DipStick makes a NanoVNA easy to use: hold it with the connectors on top, pick
 a band, and read one big number. It is free.
 

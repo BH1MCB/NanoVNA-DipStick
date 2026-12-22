@@ -1,0 +1,227 @@
+﻿id,english,chinese,note
+1,Smith Chart,史密斯图,short
+2,Antenna Check,天线检测,
+3,Tune Mode,调谐模式,short
+4,SWR Chart,驻波图,short
+5,HF Overview,短波总览,short
+6,Cable Check,电缆检查,short
+7,Coax Test,同轴测试,short
+8,Calibrate,校准,short
+9,Settings,设置,short
+10,Generator,信号源,short
+11,Screen,屏幕,short
+12,Jog,旋钮,short
+13,Power on,开机,short
+14,ITU region,ITU 分区,short
+15,PC link,电脑连接,short
+16,Touch cal,触摸校准,short
+17,Firmware,固件,short
+18,About,关于,short
+19,HF ALL,全短波,short
+20,VHF/UHF,甚高频/特高频,short
+21,LoRa/33cm,LoRa/33cm,short
+22,ADS-B/23cm,ADS-B/23cm,short
+23,OPEN,开路,short
+24,SHORT,短路,short
+25,LOAD,负载,short
+26,RG-58,,short
+27,RG-8X,,short
+28,RG-213,,short
+29,LMR-240,,short
+30,LMR-400,,short
+31,RG-174,,short
+32,RG-316,,short
+33,RG-6,,short
+34,RG-59,,short
+35,HIGH,高,short
+36,%.3f MHz,,short
+37,Measuring...,测量中...,
+38,Too low: 10 kHz or more,频率过低：至少 10 kHz,
+39,Too high for this unit,超出本机上限,
+40,The end must be above the start,终点必须高于起点,
+41,Replaces a calibration. Press again.,将替换校准数据，再按一次确认,
+42,Outside this band's sweep,超出当前频段扫描范围,
+43,MORE ABOVE,上方还有,short
+44,MORE BELOW,下方还有,short
+45,Si5351,,short
+46,MS5351,,short
+47,SWC5351,,short
+48,turned,已翻转,short
+49,ports up,端口朝上,short
+50,reversed,反向,short
+51,normal,正常,short
+52,menu,菜单,short
+53,last band,上次频段,short
+54,serial port,串口,short
+55,USB,,short
+56,press again,再按一次,short
+57,DFU mode,DFU 模式,short
+58,1.5-31 MHz,,short
+59,45-475 MHz,,short
+60,set in BANDS,到频段菜单设置,
+61,TYPE A RANGE,输入频段范围,
+62,NO CAL,未校准,short
+63,Custom,自定义,short
+64,ANTENNA CHECK,天线检测,
+65,No load,未接负载,short
+221,No valid reading,无有效读数,source
+66,Check the coax and connector.,检查接头是否开路或短路,
+67,GOOD,良好,short
+68,%.2f at %.3f,,
+69,BEST SWR,最佳驻波比,short
+70,Z AT TARGET,目标阻抗,short
+71,NOT CALIBRATED,未校准,
+72,dip,谷点,short
+73,SHORTEN,缩短,short
+74,LENGTHEN,加长,short
+75,ON TARGET,已到目标,short
+76,The dip is outside the sweep.,谷点不在扫描范围内,
+77,NO DIP,无谷点,short
+78,"Dummy load, lossy coax or broadband.",假负载、高损耗馈线或宽带天线,
+79,Best SWR is 10 or more: no match here.,最佳驻波比≥10，此处无匹配,
+80,MENU,菜单,short
+81,BAND-,频段-,short
+82,BAND+,频段+,short
+83,BANDS,频段,short
+84,CAL,校准,short
+85,TUNE MODE,调谐模式,short
+86,best,最佳,short
+87,%u kHz,,short
+88,STEP,步进,short
+89,IMPEDANCE,阻抗,short
+90,SWR CHART,驻波图,short
+91,SWR %.2f,,short
+92,SWR HIGH,驻波过高,short
+93,SMITH CHART,史密斯图,short
+94,%.1f %c j%.1f ohm,,
+95,capacitive,容性,short
+96,inductive,感性,short
+97,HF OVERVIEW,短波总览,short
+98,No HF calibration,无短波校准,
+99,Calibrate HF ALL first.,请先校准全短波,
+100,31 MHz,,short
+101,CHECK,检测,short
+102,CABLE CHECK,电缆检查,short
+103,"Far end open,\nthen MEASURE",远端开路，\n然后测量,
+104,Too long,过长,short
+105,No reading,无读数,short
+106,Too long to measure.,过长，无法测量,
+107,Calibrate the HF range first.,请先校准短波范围,
+108,Far end loaded,远端接有负载,
+109,Take the antenna or load off.\nA very long or lossy cable\nreads this way too.,请移除天线或负载。\n过长或高损耗的馈线\n也会这样显示。,long
+110,OPEN END,开路端,short
+111,Should it be open? Then there's\na short at this distance.,如果应当开路，则此距离处\n存在短路。,
+112,%s  VF %.2f,%s  速度因子 %.2f,short
+113,Length uses the coax's VF.,长度按馈线速度因子计算,
+114,COAX,馈线,short
+115,MEASURE,测量,short
+116,COAX TEST,同轴测试,short
+117,Not given,未输入,short
+118,NEXT,下一步,short
+119,Step %d of 2,第 %d 步，共 2 步,
+120,Now put a SHORT on the far end,现在将远端短路,
+121,SHORTED,短路,short
+122,Nothing on the far end.,远端未接任何东西,
+123,"A shorting plug, or the centre",短路插头，或将中心,
+124,pin tied to the shield.,芯线与屏蔽层相连,
+125,No reading: calibrate HF ALL,无读数：请校准全短波,
+126,Far end loaded: take the,远端仍接有负载,
+127,The far end reads as a short.,检测到远端短路,
+128,The far end doesn't read as,未检测到远端短路,
+129,antenna or load off.,请断开远端的天线或负载,
+130,a short. Check it and MEASURE.,检查短路件后再按测量,
+131,BACK,返回,short
+132,ohm,Ω,short
+133,Couldn't tell,无法判断,
+134,"Try a longer cable, or check both ends.",换更长的馈线，或检查两端,
+135,VELOCITY FACTOR,速度因子,
+136,That VF is unlikely: check the length.,该速度因子不合理，请核对长度,
+137,enter a length,输入长度,
+138,%.1f ns,,short
+139,Z0 from open and short: needs no VF.,开路/短路测特性阻抗，无需速度因子,
+140,Most coax is 50 or 75 ohm.,多数同轴为 50 或 75 欧姆,
+141,AGAIN,重测,short
+142,CALIBRATE,校准,short
+143,Step %d of 3,第 %d 步，共 3 步,
+144,Attach the,接上,short
+145,done,完成,short
+146,now,现在,short
+147,an OPEN,开路件,short
+148,a SHORT,短路件,short
+149,a LOAD,负载件,short
+150,OPEN and SHORT read alike:\nredo OPEN.,开路和短路读数相同：\n请重做开路,
+151,OPEN and LOAD read alike:\nredo OPEN.,开路和负载读数相同：\n请重做开路,
+152,The OPEN step read a LOAD:\nredo OPEN.,开路步骤读到负载：\n请重做开路,
+153,That reads like %s.,读数像是 %s。,
+154,Check the part.,检查该校准件,
+155,IGNORE,忽略,short
+156,REDO,重做,short
+157,Not saved,未保存,short
+158,Calibrated,已校准,short
+159,Every band in this range now\nuses it.,本范围内所有频段\n现在都使用它。,
+160,ABOUT,关于,short
+161,DipStick,,short
+162,Lite,,short
+163,Community built,社区共建,
+164,by Dude Tested and Friends,由 Dude Tested 及伙伴制作,
+165,github.com/HamRadioDude/\nNanoVNA-DipStick,,
+166,DUDE APPROVED,,
+167,CUSTOM: START,自定义：起点,
+168,CUSTOM: END,自定义：终点,short
+169,ENTER TARGET,输入目标频率,
+170,ENTER FREQUENCY,输入频率,
+171,"Type it, then press kHz or MHz.",输入后按 kHz 或 MHz,
+172,Type the end,输入终点频率,
+173,RESET,重置,short
+174,kHz,,short
+175,MHz,,short
+176,DIPSTICK LITE,,
+177,DOWN,向下,short
+178,SETTINGS,设置,short
+179,CHANGE types a new range.,按更改输入新范围,
+180,CHANGE,更改,short
+181,START,开始,short
+182,until RELEASED,直到松开,
+183,Step 1 of 2,第 1 步，共 2 步,runtime
+184,Step 2 of 2,第 2 步，共 2 步,runtime
+185,Step 1 of 3,第 1 步，共 3 步,runtime
+186,Step 2 of 3,第 2 步，共 3 步,runtime
+187,Step 3 of 3,第 3 步，共 3 步,runtime
+188,That reads like an OPEN.,读数像是开路。,runtime
+189,That reads like a SHORT.,读数像是短路。,runtime
+190,That reads like a LOAD.,读数像是负载。,runtime
+191,Real length of the cable (optional),馈线实际长度（可选）,runtime
+192,Enter the length you measured and\nCoax Test works out its velocity\nfactor (VF). Leave it at 0 to skip:\nthe impedance (Z0) needs no length.,输入实测长度可算速度因子。\n填 0 跳过：特性阻抗无需长度。,runtime
+193,"Cable on PORT 1 (CH0), far end",馈线接 PORT 1，远端,runtime
+194,IMPEDANCE (Z0),特性阻抗 (Z0),runtime
+195,That reads like 开路件.,读数像是开路。,runtime
+196,That reads like 短路件.,读数像是短路。,runtime
+197,That reads like 负载件.,读数像是负载。,runtime
+198,__KEY_ENTER__,进入,source
+199,Region 1,第 1 区,source
+200,Region 2,第 2 区,source
+201,Region 3,第 3 区,source
+202,Airband,航空频段,source
+203,Marine,海事频段,source
+204,UP,向上,source
+205,OK,尚可,source
+206,BAND,频段,source
+207,DIGITAL,数字,source
+208,TARGET (TAP TO TYPE),点击屏幕修改频率,source
+209,FREQUENCY (TAP TO TYPE),频率（点按输入）,source
+210,MODE (TAP OR PUSH),模式,source
+220,CONFIRM,确认,source
+222,Custom callsign,自定义呼号,source
+223,CLEAR,清空,source
+224,SAVE,保存,source
+225,Save failed,保存失败,source
+211,COAX (jog),馈线（旋钮）,source
+212,STEP (TAP TO CHANGE),步进（点按切换）,source
+213,LENGTH (YOURS),实测长度,source
+214,DELAY (ONE WAY),延迟（单程）,source
+215,(and VHF/UHF for short cables).,（短线还需甚高频/特高频）,source
+216,"On PORT 1 (CH0), finger-tight,\nthen MEASURE.","校准件接到 PORT 1（CH0），\n用手拧紧后按测量。",source
+217,Open it (or a fault?) and MEASURE.,请将远端开路后再按测量。,source
+218,"Flash didn't keep the calibration.\nTry again; if it fails again,\nplease open an issue on GitHub.","闪存未保存校准数据。\n请重试；若再次失败，\n请到 GitHub 提交问题。",source
+219,"Free and open source (GPL).\nBuilt on NanoVNA-D by DiSlord,\nfrom the original NanoVNA by edy555.","自由开源（GPL）。\n基于 DiSlord 的 NanoVNA-D，\n源自 edy555 的 NanoVNA。",source
+226,"Unofficial Chinese build.\nNo warranty. Redistribute under GPLv3.\ngnu.org/licenses/gpl-3.0.html","非官方中文修改版。\n无担保，可按 GPLv3 分发。\ngnu.org/licenses/gpl-3.0.html",source

@@ -11,6 +11,8 @@
  * GPL v3 or later, like the rest of the firmware.
  */
 
+#include "dtl_cn.h"          // SD-card Chinese translation and glyphs (optional)
+
 // Settings kept in the config's spare bytes (same places as the H4 build)
 #define L_CFG_FLAGS  config._reserved[1]
 #define L_CFG_BAND   config._reserved[2]   // last band used + 1 (0 = none); bit5 power-on menu; bit7 ITU with FLAGS 0x04
@@ -46,7 +48,7 @@ void lcd_set_rotation(uint8_t r);
 #define C_BAD    RGB565(255, 60, 60)
 #define C_KEY    RGB565(40, 40, 40)
 
-enum { LV_MENU, LV_CHECK, LV_BANDS, LV_TUNE, LV_CHART, LV_CABLE, LV_COAX, LV_CAL_SETUP, LV_CAL_STEP, LV_CAL_DONE, LV_ABOUT, LV_HF, LV_SMITH, LV_KEYPAD, LV_SETTINGS };
+enum { LV_MENU, LV_CHECK, LV_BANDS, LV_TUNE, LV_CHART, LV_CABLE, LV_COAX, LV_CAL_SETUP, LV_CAL_STEP, LV_CAL_DONE, LV_ABOUT, LV_HF, LV_SMITH, LV_KEYPAD, LV_SETTINGS, LV_CALL };
 // PC link: USB or the board's serial pins, the stock CONNECTION setting. A unit
 // that had it on SERIAL before DipStick went in answers nothing over USB, and
 // the stock menu that changes it is gone (issue #20), so the menu lists it.
@@ -60,11 +62,11 @@ enum { LV_MENU, LV_CHECK, LV_BANDS, LV_TUNE, LV_CHART, LV_CABLE, LV_COAX, LV_CAL
 #endif
 // One table for both lists: the main menu is the entries up to Settings, and
 // the Settings list is the ones after it (LM_GEN on), as on the H4 (issue #97)
-enum { LM_CHECK, LM_TUNE, LM_CHART, LM_SMITH_E LM_HF, LM_CABLE, LM_COAX, LM_CAL, LM_SET, LM_GEN, LM_ROT, LM_JOG, LM_PWR, LM_ITU, LM_LINK, LM_TOUCH, LM_DFU, LM_ABOUT, LM_COUNT };
+enum { LM_CHECK, LM_TUNE, LM_CHART, LM_SMITH_E LM_HF, LM_CABLE, LM_COAX, LM_CAL, LM_SET, LM_GEN, LM_ROT, LM_CALL, LM_JOG, LM_PWR, LM_ITU, LM_LINK, LM_TOUCH, LM_DFU, LM_ABOUT, LM_COUNT };
 #define LM_MAIN_N  LM_GEN                  // entries on the main menu
 #define LM_SET_N   (LM_COUNT - LM_GEN)     // entries under Settings
 static const char *const l_menu[LM_COUNT] = {
-  "Antenna Check", "Tune Mode", "SWR Chart", LM_SMITH_S "HF Overview", "Cable Check", "Coax Test", "Calibrate", "Settings", "Generator", "Screen", "Jog", "Power on", "ITU region", "PC link", "Touch cal", "Firmware", "About"
+  "Antenna Check", "Tune Mode", "SWR Chart", LM_SMITH_S "HF Overview", "Cable Check", "Coax Test", "Calibrate", "Settings", "Generator", "Screen", "Custom callsign", "Jog", "Power on", "ITU region", "PC link", "Touch cal", "Firmware", "About"
 };
 
 // ITU region, coded as on the H4: 0 or 1 = Region 2, 2 = Region 1, 3 = Region 3
@@ -109,7 +111,7 @@ static const freq_t l_tune_steps[] = {1000, 10000, 100000, 1000000};
 static struct {
   bool active, dirty, have, live;       // dirty: draw it all; live: only what a sweep changed
   uint8_t mode, dfu_armed;
-  uint8_t view, sel, top;
+  uint8_t view, sel, top, band_menu_item; // tile to restore if the initial band picker is cancelled
   uint8_t cal_range, cal_step, cal_warn, cal_bad;
   uint8_t tune_step, cab_done, saved_coax, about_taps, hf_ok;
   // Coax Test: step 0 length, 1 open, 2 short, 3 results
@@ -124,6 +126,8 @@ static struct {
   dt_cable_t cab;
   // Number pad (issue #68): the TARGET in Antenna Check, or the frequency in Tune Mode
   char kp[L_KP_LEN + 1];
+  char call_edit[DTL_CALL_MAX + 1];
+  bool call_fail;
   uint8_t kp_target;                     // 1: opened from Antenna Check, to type the TARGET; 2, 3: the custom range's start, end
   uint8_t kp_armed;                      // custom range: the last slot holds another calibration, press again to replace it
   freq_t kp_lo;                          // custom range: the start typed
@@ -153,6 +157,22 @@ static void l_rotate(void) { lcd_set_rotation((L_CFG_FLAGS & L_FLAG_ROT_ALT) ? L
 // screen: no extra RAM, and it paints its own background (no flicker).
 //------------------------------------------------------------------------------
 static void l_fill(int x, int y, int w, int h, pixel_t c) { background_color = c; lcd_fill(x, y, w, h); }
+
+// Decode one UTF-8 code point; ASCII (and stray bytes) advance one byte.
+static uint32_t cn_next(const char **p) {
+  const uint8_t *s = (const uint8_t *)*p;
+  uint32_t cp;
+  if (s[0] < 0x80) { cp = s[0]; *p = (const char *)(s + 1); }
+  else if ((s[0] & 0xE0) == 0xC0 && (s[1] & 0xC0) == 0x80) {
+    cp = ((uint32_t)(s[0] & 0x1F) << 6) | (s[1] & 0x3F);
+    *p = (const char *)(s + 2);
+  } else if ((s[0] & 0xF0) == 0xE0 && (s[1] & 0xC0) == 0x80 && (s[2] & 0xC0) == 0x80) {
+    cp = ((uint32_t)(s[0] & 0x0F) << 12) |
+         ((uint32_t)(s[1] & 0x3F) << 6) | (s[2] & 0x3F);
+    *p = (const char *)(s + 3);
+  } else { cp = s[0]; *p = (const char *)(s + 1); }
+  return cp;
+}
 
 static const dt_glyph_t *l_glyph(const dt_font_t *f, uint8_t ch) {
   if (ch < f->first || ch > f->last) return NULL;
@@ -198,9 +218,17 @@ static int l_font_h(int size) {
 #endif
 static int l_width_f(const dt_font_t *f, const char *s) {
   int w = 0;
+  dt_glyph_t cg; const uint8_t *cb;
+  bool cn_big = (f != &dt_font_smallb);
   // A string of nothing but missing characters is 0 wide and l_text returns
   // before drawing, so the check has to be here too
-  for (; !L_END(*s); s++) { const dt_glyph_t *g = l_glyph(f, (uint8_t)*s); if (g) w += g->adv; if (!g || !g->adv) L_MISSING(f, *s); }
+  for (const char *p = s; !L_END(*p);) {
+    uint32_t cp = cn_next(&p);
+    if (cp >= 0x80 && dtl_cn_glyph(cp, cn_big, &cg, &cb)) { w += cg.adv; continue; }
+    const dt_glyph_t *g = cp < 0x80 ? l_glyph(f, (uint8_t)cp) : NULL;
+    if (g) w += g->adv;
+    if (!g || !g->adv) L_MISSING(f, (int)cp);
+  }
   return w;
 }
 #ifndef L_COUNT
@@ -208,8 +236,13 @@ static int l_width_f(const dt_font_t *f, const char *s) {
 #endif
 #define L_SWAP(v) ((uint16_t)(((v) >> 8) | ((v) << 8)))
 #define L_RLE_KEEP 16                         // run-length decoders kept between strips
-// Text at x (align: 0 left, 1 centre, 2 right), y = top of the letters
-DT_HOT static int l_text(int x, int y, int align, int size, pixel_t fg, pixel_t bg, const char *s) {
+static const char *l_tr(const char *s) {
+  const char *tr = dtl_cn_translate(s);
+  return tr ? tr : s;
+}
+// Text at x (align: 0 left, 1 centre, 2 right), y = top of the letters.
+// Input is already translated, so a line from the SD lookup buffer stays valid.
+DT_HOT static int l_text_raw(int x, int y, int align, int size, pixel_t fg, pixel_t bg, const char *s) {
   const dt_font_t *f = l_font(size, s);
   l_box_t bx = l_font_box(f);
   int w = l_width_f(f, s);
@@ -236,21 +269,32 @@ DT_HOT static int l_text(int x, int y, int align, int size, pixel_t fg, pixel_t 
   // pixel) carries on from where the last strip stopped
   uint16_t rle_i[L_RLE_KEEP], rle_pos[L_RLE_KEEP];
   if (f->rle) for (int k = 0; k < L_RLE_KEEP; k++) rle_i[k] = rle_pos[k] = 0;
-  int rows = SPI_BUFFER_SIZE / w;
+  dt_glyph_t cg; const uint8_t *cb;    // current SD-card glyph
+  bool cn_big = (f != &dt_font_smallb);
+  // Leave 1280 bytes at the spi_buffer tail for the FatFs work area: f_read()
+  // in dtl_cn_glyph() overwrites that area while this strip is being built.
+  int rows = (SPI_BUFFER_SIZE - 640) / w;
+  if (rows < 1) rows = 1;
   for (int r0 = 0; r0 < bx.h; r0 += rows) {
     int rh = bx.h - r0 < rows ? bx.h - r0 : rows;
     pixel_t *buf = spi_buffer;
     for (int i = 0; i < w * rh; i++) buf[i] = bg;
     int gx = 0, k = 0;
-    for (const char *p = s; !L_END(*p); p++, k++) {
-      const dt_glyph_t *g = l_glyph(f, (uint8_t)*p);
-      if (!g || !g->adv) { L_MISSING(f, *p); if (!g) continue; }
+    for (const char *p = s; !L_END(*p); k++) {
+      uint32_t cp = cn_next(&p);
+      const dt_glyph_t *g; const uint8_t *d;
+      if (cp >= 0x80 && dtl_cn_glyph(cp, cn_big, &cg, &cb)) {
+        g = &cg; d = cb;                          // Chinese glyph from SD card
+      } else {
+        g = cp < 0x80 ? l_glyph(f, (uint8_t)cp) : NULL; // never reinterpret a missing Unicode glyph as ASCII
+        d = g ? f->bits + g->off : NULL;
+      }
+      if (!g || !g->adv) { L_MISSING(f, (int)cp); if (!g) continue; }
       // glyph rows that fall in this strip: strip row r is glyph row (bx.top + r0 + r - yo)
       int gr0 = bx.top + r0 - g->yo, gr1 = gr0 + rh;
       if (gr0 < 0) gr0 = 0;
       if (gr1 > g->h) gr1 = g->h;
       if (g->w && gr0 < gr1) {
-        const uint8_t *d = f->bits + g->off;
         int ox = gx + g->xo, oy = g->yo - bx.top - r0, gw = g->w;
         if (!f->rle) {
           // 2 pixels a byte: start straight at the first row in the strip
@@ -292,10 +336,14 @@ DT_HOT static int l_text(int x, int y, int align, int size, pixel_t fg, pixel_t 
   }
   return w;
 }
-// Lines of text, one per '\n', each step pixels below the last
+static int l_text(int x, int y, int align, int size, pixel_t fg, pixel_t bg, const char *s) {
+  return l_text_raw(x, y, align, size, fg, bg, l_tr(s));
+}
+// Translate once, then split the translated text (it may have a different line count).
 static void l_lines(int x, int y, int size, pixel_t fg, int step, const char *s) {
+  s = l_tr(s);
   for (;;) {
-    l_text(x, y, 0, size, fg, C_BG, s);
+    l_text_raw(x, y, 0, size, fg, C_BG, s);
     while (!L_END(*s)) s++;
     if (!*s++) return;
     y += step;
@@ -308,7 +356,8 @@ static bool l_live;
 // Text in a fixed-width field: the text, then the rest of the field cleared,
 // so a shorter new value leaves nothing of the old one behind
 static void l_textf(int x, int y, int align, int size, pixel_t fg, pixel_t bg, int fw, const char *s) {
-  int w = l_text(x, y, align, size, fg, bg, s), h = l_font_h(size);
+  s = l_tr(s);
+  int w = l_text_raw(x, y, align, size, fg, bg, s), h = l_font_h(size);
   int x0 = align == 1 ? x - fw / 2 : align == 2 ? x - fw : x;
   int tx = align == 1 ? x - w / 2 : align == 2 ? x - w : x;
   // "HIGH" has no huge letters and is drawn in the big font, which is shorter: clear what a huge
@@ -332,9 +381,13 @@ static void l_fmt_mhz(char *b, int n, freq_t f) { plot_printf(b, n, "%.3f MHz", 
 // without diode D2: adc_vbat_read() gives -1). The reading is cached for 5 s.
 static int16_t l_bat_pct = -1;               // percent in the title bar now (-1: none)
 static int     l_bat_w;                      // width kept for it (0: none)
-static void l_battery(void) {
+static int l_battery_percent(void) {
   int v = adc_vbat_read(), p = -1;
   if (v > 0) { p = (v - 3200) * 100 / 900; if (p < 0) p = 0; if (p > 100) p = 100; }
+  return p;
+}
+static void l_battery(void) {
+  int p = l_battery_percent();
   if (l_live && p == l_bat_pct) return;      // after a sweep: redraw only when it changed
   l_bat_pct = p;
   l_bat_w = p < 0 ? 0 : l_width_f(&dt_font_smallb, "100%");
@@ -357,6 +410,7 @@ static void l_title(const char *t, const char *right) {
 #ifndef L_KEYS_HOOK
 #define L_KEYS_HOOK(k) do {} while (0)      // the simulator notes the key labels here
 #endif
+// Submenu soft keys use CONFIRM, leaving OPEN for the calibration standard.
 // The four soft keys. The first is the way out (MENU to the main menu, BACK one step back); the
 // last is the screen's main action and is drawn in the accent colour, unless main is false.
 static void l_keys5(const char *a, const char *b, const char *c, const char *d, bool main) {
@@ -398,6 +452,8 @@ static void l_draw_stars(int x, int y, int n) {
 //------------------------------------------------------------------------------
 static void l_go(uint8_t v, uint8_t sel) {
   // A list opens on the page UP/DOWN would show
+  if (v == LV_BANDS && L.view != LV_KEYPAD)
+    L.band_menu_item = L.view == LV_MENU ? L.sel : LM_CHECK;
   L.view = v; L.sel = sel; L.top = sel - sel % L_ROWS; L.dirty = true; L.about_taps = 0; L.dfu_armed = 0;
 }
 
@@ -757,8 +813,11 @@ static void l_list(const char *title, int n, const char *(*label)(int), const ch
     l_fill(0, y, L_W, L_ROW_H, bg);
     if (i >= n) continue;
     if (on) l_fill(0, y, 4, L_ROW_H, C_ACCENT);
-    l_text(12, y + 6, 0, 2, on ? C_ACCENT : C_TEXT, bg, label(i));
-    if (value) { const char *v = value(i); if (v) l_text(L_W - 8, y + 10, 2, 1, C_MUTED, bg, v); }
+    const char *v = value ? value(i) : NULL;
+    const char *name = l_tr(label(i));
+    int size = v == dtl_call && l_width_f(&dt_font_big, name) + l_width_f(&dt_font_smallb, v) > L_W - 28 ? 1 : 2;
+    l_text_raw(12, y + (size == 2 ? 6 : 10), 0, size, on ? C_ACCENT : C_TEXT, bg, name);
+    if (v) l_text_raw(L_W - 8, y + 10, 2, 1, C_MUTED, bg, v == dtl_call ? v : l_tr(v));
   }
   // the strip between the last row and the keys: clear what the last screen left there
   int sy = L_BAR_H + L_ROWS * L_ROW_H;
@@ -776,6 +835,7 @@ static const char *l_menu_value(int i) {
   if (i == LM_CABLE) return l_coax[L_CFG_COAX % L_COAX_COUNT].name;
   if (i == LM_GEN) return gen[config._band_mode % 3];
   if (i == LM_ROT) return (L_CFG_FLAGS & L_FLAG_ROT_ALT) ? "turned" : "ports up";
+  if (i == LM_CALL) return dtl_call[0] ? dtl_call : NULL;
   if (i == LM_JOG) return (L_CFG_FLAGS & L_FLAG_JOG_REV) ? "reversed" : "normal";
   if (i == LM_PWR) return (L_CFG_BAND & L_BAND_PWR_MENU) ? "menu" : "last band";
   if (i == LM_ITU) return dt_itu_name(dt_itu);
@@ -841,8 +901,10 @@ static void l_curve(int gx, int gy, int gw, int gh, float top, const int16_t *gr
 static void l_check_screen(void) {
   char b[32];
   freq_t target = dt_target_freq ? dt_target_freq : get_sweep_frequency(ST_CENTER);
-  bool ok = L.have && (L.res.flags & 0x80) && !(L.res.flags & 0x40);
-  uint8_t mode = !L.have ? 0 : !ok ? 1 : 2;          // the layout changes with these: draw it all
+  bool valid = L.have && (L.res.flags & 0x80);
+  bool reflected = valid && (L.res.flags & 0x40);
+  bool ok = valid && !reflected;
+  uint8_t mode = !L.have ? 0 : reflected ? 1 : ok ? 2 : 3; // layout transitions need a full redraw
   if (mode != L.mode) l_live = false;
   L.mode = mode;
   l_title("ANTENNA CHECK", dt_band >= 0 ? dt_bands[dt_band].name : NULL);
@@ -851,9 +913,9 @@ static void l_check_screen(void) {
   if (ok) dt_at_freq(target, &t_swr, &t_r, &t_x);
   // Big SWR at the target, verdict and stars beside it
   if (mode == 0) l_text(8, 34, 0, 2, C_MUTED, C_BG, "Measuring...");
-  else if (mode == 1) {
-    l_text(8, 26, 0, 4, C_BAD, C_BG, "No load");
-    l_text(8, 70, 0, 1, C_MUTED, C_BG, "Check the coax and connector.");
+  else if (!ok) {
+    l_text(8, 26, 0, 4, C_BAD, C_BG, reflected ? "No load" : "No valid reading");
+    if (reflected) l_text(8, 70, 0, 1, C_MUTED, C_BG, "Check the coax and connector.");
   } else {
     if (t_swr < 10.0f) plot_printf(b, sizeof b, "%.2f", ARG_F(t_swr)); else strcpy(b, "HIGH");
     pixel_t c = l_swr_color(t_swr);
@@ -865,9 +927,9 @@ static void l_check_screen(void) {
   int y = 88;
   if (!l_live) l_hline(y - 4, C_LINE);
   if (ok) {
-    plot_printf(b, sizeof b, "%.2f at %.3f", ARG_F(L.res.swr), ARG_F((float)L.res.f_dip / 1e6f));
+    plot_printf(b, sizeof b, "%.2f @ %.3f MHz", ARG_F(L.res.swr), ARG_F((float)L.res.f_dip / 1e6f));
     l_row(y, "BEST SWR", b, C_TEXT); y += 14;
-    plot_printf(b, sizeof b, "%.1f %c j%.1f", ARG_F(t_r), t_x < 0 ? '-' : '+', ARG_F(t_x < 0 ? -t_x : t_x));
+    plot_printf(b, sizeof b, "%.1f %c j%.1f %s", ARG_F(t_r), t_x < 0 ? '-' : '+', ARG_F(t_x < 0 ? -t_x : t_x), l_tr("ohm"));
     l_row(y, "Z AT TARGET", b, C_TEXT); y += 14;
   } else y += 28;
   l_fmt_mhz(b, sizeof b, target);
@@ -890,7 +952,7 @@ static void l_check_screen(void) {
     if (L.res.flags & 0x01)      strcpy(b, "SHORTEN");
     else if (L.res.flags & 0x02) strcpy(b, "LENGTHEN");
     else if (pct < 0.3f)         strcpy(b, "ON TARGET");
-    else plot_printf(b, sizeof b, "%s %.1f%%", ratio < 1.0f ? "SHORTEN" : "LENGTHEN", ARG_F(pct));
+    else plot_printf(b, sizeof b, "%s %.1f%%", l_tr(ratio < 1.0f ? "SHORTEN" : "LENGTHEN"), ARG_F(pct));
     ac = pct < 0.3f && !(L.res.flags & 0x03) ? C_GOOD : C_ACCENT;
     if (L.res.flags & 0x03) sub = "The dip is outside the sweep.";
   } else if (ok) { strcpy(b, "NO DIP"); sub = L.res.flags & 0x20 ? "Dummy load, lossy coax or broadband." : "Best SWR is 10 or more: no match here."; }
@@ -922,7 +984,7 @@ static void l_tune_screen(void) {
     l_textf(8, 26, 0, 5, l_swr_color(L.tune_swr), C_BG, 166, b);
   } else l_textf(8, 26, 0, 5, C_BAD, C_BG, 166, "HIGH");
   b[0] = 0;
-  if (L.tune_best > 0) plot_printf(b, sizeof b, "best %.2f", ARG_F(L.tune_best));
+  if (L.tune_best > 0) plot_printf(b, sizeof b, "%s %.2f", l_tr("best"), ARG_F(L.tune_best));
   l_textf(L_W - 8, 32, 2, 1, C_MUTED, C_BG, 70, b);
   int y = 88;
   if (!l_live) l_hline(y - 4, C_LINE);
@@ -931,7 +993,7 @@ static void l_tune_screen(void) {
   l_textf(8, y + 14, 0, 2, C_ACCENT, C_BG, L_W - 16, b); y += 44;
   plot_printf(b, sizeof b, "%u kHz", (unsigned)(l_tune_steps[L.tune_step] / 1000));
   l_row(y, "STEP", b, C_TEXT); y += 14;
-  plot_printf(b, sizeof b, "%.1f %c j%.1f", ARG_F(L.tune_r), L.tune_x < 0 ? '-' : '+', ARG_F(L.tune_x < 0 ? -L.tune_x : L.tune_x));
+  plot_printf(b, sizeof b, "%.1f %c j%.1f %s", ARG_F(L.tune_r), L.tune_x < 0 ? '-' : '+', ARG_F(L.tune_x < 0 ? -L.tune_x : L.tune_x), l_tr("ohm"));
   l_row(y, "IMPEDANCE", b, C_TEXT);
   // Meter: 1 to 3, green to 1.5, yellow to 2
   int mx = 8, my = 200, mw = L_W - 16, mh = 24;
@@ -1095,7 +1157,7 @@ static void l_smith_screen(void) {
     l_textf(L_W - 8, L_BAR_H + 4, 2, 2, v < 10.0f ? l_swr_color(v) : C_BAD, C_BG, 120, b);
     if (d > 1e-6f) {
       float r = 50.0f * (1.0f - re * re - im * im) / d, x = 100.0f * im / d;
-      plot_printf(b, sizeof b, "%.1f %c j%.1f ohm", ARG_F(r), x < 0 ? '-' : '+', ARG_F(x < 0 ? -x : x));
+      plot_printf(b, sizeof b, "%.1f %c j%.1f %s", ARG_F(r), x < 0 ? '-' : '+', ARG_F(x < 0 ? -x : x), l_tr("ohm"));
       l_textf(8, L_BAR_H + 26, 0, 1, C_TEXT, C_BG, 140, b);
       l_textf(L_W - 8, L_BAR_H + 26, 2, 1, C_MUTED, C_BG, 80, x < 0 ? "capacitive" : "inductive");
     } else {                                                                 // a perfect open: no impedance to show
@@ -1313,6 +1375,8 @@ static void l_about_screen(void) {
   l_text(8, 99, 0, 1, C_TEXT, C_BG, "by Dude Tested and Friends");
   l_lines(8, 118, 1, C_MUTED, 12, "Free and open source (GPL).\nBuilt on NanoVNA-D by DiSlord,\nfrom the original NanoVNA by edy555.");
   l_lines(8, 160, 1, C_MUTED, 12, "github.com/HamRadioDude/\nNanoVNA-DipStick");
+  if (L.about_taps < 5)
+    l_lines(8, 190, 1, C_MUTED, 13, "Unofficial Chinese build.\nNo warranty. Redistribute under GPLv3.\ngnu.org/licenses/gpl-3.0.html");
   if (L.about_taps >= 5) {
     l_fill(12, 196, L_W - 24, 40, C_ACCENT);
     l_text(L_W / 2, 206, 1, 2, C_BG, C_ACCENT, "DUDE APPROVED");
@@ -1334,24 +1398,198 @@ static void l_keypad_screen(void) {
   l_textf(L_W - 10, 30, 2, 3, C_TEXT, C_BG, L_W - 20, L.kp);
   const char *hint = "Type it, then press kHz or MHz.";
   char from[40];
-  if (L.kp_target == 3) { plot_printf(from, sizeof from, "From %u.%03u MHz. Type the end.", (unsigned)(L.kp_lo / 1000000), (unsigned)(L.kp_lo / 1000 % 1000)); hint = from; }
+  if (L.kp_target == 3 && !L.kp_err) {
+    plot_printf(from, sizeof from, "%u.%03u MHz / %s", (unsigned)(L.kp_lo / 1000000),
+                (unsigned)(L.kp_lo / 1000 % 1000), l_tr("Type the end"));
+    hint = from;
+  }
   l_textf(8, 68, 0, 1, L.kp_err ? C_WARN : C_MUTED, C_BG, L_W - 16, L.kp_err ? L.kp_err : hint);
   l_keys("BACK", L.kp_target == 1 ? "RESET" : NULL, "kHz", "MHz");    // RESET: the target back to the MODE's frequency
 }
+
+// Callsign keyboard: touch a key directly, or jog to highlight it and press.
+static const char l_call_keys[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/";
+enum { LC_DEL = sizeof l_call_keys - 1, LC_CLEAR, LC_SAVE, LC_BACK, LC_COUNT };
+#define L_CALL_Y 76
+#define L_CALL_COLS 8
+#define L_CALL_W (L_W / L_CALL_COLS)
+#define L_CALL_H 37
+
+static void l_call_screen(void) {
+  l_title("Custom callsign", NULL);
+  l_fill(0, L_BAR_H, L_W, L_KEYS_Y - L_BAR_H, C_BG);
+  l_text_raw(L_W / 2, 34, 1, 2, C_TEXT, C_BG, L.call_edit[0] ? L.call_edit : "--");
+  for (int i = 0; i <= LC_DEL; i++) {
+    int x = i % L_CALL_COLS * L_CALL_W, y = L_CALL_Y + i / L_CALL_COLS * L_CALL_H;
+    pixel_t bg = i == L.sel ? C_ACCENT : C_KEY, fg = i == L.sel ? C_BG : C_TEXT;
+    char s[] = {l_call_keys[i], 0};
+    l_fill(x + 2, y + 2, L_CALL_W - 4, L_CALL_H - 4, bg);
+    l_text_raw(x + L_CALL_W / 2, y + 9, 1, 2, fg, bg, i == LC_DEL ? "<" : s);
+  }
+  if (L.call_fail) l_text(L_W / 2, 263, 1, 1, C_BAD, C_BG, "Save failed");
+  l_keys5("BACK", NULL, "CLEAR", "SAVE", L.sel == LC_SAVE);
+  if (L.sel >= LC_CLEAR)
+    l_fill((L.sel - LC_CLEAR + 1) * (L_W / 4) + 2, L_KEYS_Y, L_W / 4 - 4, 2, C_ACCENT);
+}
+
+static void l_call_press(int k) {
+  unsigned n = strlen(L.call_edit);
+  if (k == LC_BACK) { l_go(LV_SETTINGS, LM_CALL - LM_GEN); return; }
+  if (k == LC_SAVE) {
+    if (strcmp(dtl_call, L.call_edit)) {
+      char old[DTL_CALL_MAX + 1];
+      memcpy(old, dtl_call, sizeof old);
+      memcpy(dtl_call, L.call_edit, sizeof dtl_call);
+      if (config_save()) {
+        memcpy(dtl_call, old, sizeof old);
+        L.call_fail = L.dirty = true;
+        return;
+      }
+    }
+    l_go(LV_SETTINGS, LM_CALL - LM_GEN);
+    return;
+  }
+  if (k == LC_CLEAR) memset(L.call_edit, 0, sizeof L.call_edit);
+  else if (k == LC_DEL) { if (n) L.call_edit[n - 1] = 0; }
+  else if (n < DTL_CALL_MAX) { L.call_edit[n] = l_call_keys[k]; L.call_edit[n + 1] = 0; }
+  L.call_fail = false;
+  L.dirty = true;
+}
+
+#ifndef DT_LITE_SMITH
+#define L_MENU_W (L_W / 2)
+#define L_MENU_TOP 28
+#define L_MENU_FOOT 28
+#define L_MENU_H ((L_H - L_MENU_TOP - L_MENU_FOOT) / 4)
+_Static_assert(LM_MAIN_N == 8 && L_W % 2 == 0 && (L_H - L_MENU_TOP - L_MENU_FOOT) % 4 == 0,
+               "Lite menu must fill a 2x4 grid between status bars");
+_Static_assert(SPI_BUFFER_SIZE >= 32 * 32, "Lite menu icon must fit LCD buffer");
+
+// 16x16 monochrome icons, scaled 2x in the existing LCD scratch buffer.
+static const uint16_t l_menu_icons[LM_MAIN_N][16] = {
+  [LM_CHECK] = {0, 0, 0x1010, 0x1110, 0x1550, 0x1550, 0x1550, 0x1550, 0x1110, 0x0100, 0x07c0, 0x0100, 0x0100, 0x0100, 0x1ff0},
+  [LM_TUNE]  = {0, 0, 0x0020, 0x0020, 0x3ffc, 0x0020, 0x0420, 0x0400, 0x3ffc, 0x0400, 0x0440, 0x0040, 0x3ffc, 0x0040, 0x0040},
+  [LM_CHART] = {0, 0, 0x0004, 0x2004, 0x1004, 0x1004, 0x0844, 0x04c4, 0x0524, 0x0214, 0x0014, 0x0004, 0x0004, 0x7ffc},
+  [LM_HF]    = {0, 0, 0, 0x2000, 0x2000, 0x2080, 0x2080, 0x2480, 0x2490, 0x2490, 0x2490, 0x2490, 0x7ffc},
+  [LM_CABLE] = {0, 0, 0, 0x0004, 0x0004, 0x407c, 0x4044, 0x7844, 0x4840, 0x4840, 0x0fc0},
+  [LM_COAX]  = {0, 0, 0x07e0, 0x0810, 0x1008, 0x2004, 0x2004, 0x2184, 0x2184, 0x2004, 0x2004, 0x1008, 0x0810, 0x07e0},
+  [LM_CAL]   = {0, 0x0100, 0x0100, 0x0100, 0x0fe0, 0x1010, 0x1410, 0x1210, 0xf15e, 0x1090, 0x1010, 0x1010, 0x0fe0, 0x0100, 0x0100, 0x0100},
+  [LM_SET]   = {0, 0, 0x03c0, 0x0440, 0x1c38, 0x2008, 0x23c4, 0x4244, 0x4244, 0x23c2, 0x2004, 0x1004, 0x1c38, 0x0440, 0x03c0},
+};
+
+// Stepped 6 px corners; span fills keep the menu framebuffer-free.
+static void l_menu_card(int x, int y, int w, int h, pixel_t color) {
+  l_fill(x + 4, y, w - 8, 2, color);
+  l_fill(x + 2, y + 2, w - 4, 2, color);
+  l_fill(x, y + 4, w, h - 8, color);
+  l_fill(x + 2, y + h - 4, w - 4, 2, color);
+  l_fill(x + 4, y + h - 2, w - 8, 2, color);
+}
+
+static void l_menu_tile(int i) {
+  int x = (i & 1) * L_MENU_W, y = L_MENU_TOP + (i / 2) * L_MENU_H, cx = x + L_MENU_W / 2;
+  bool active = i == L.sel;
+  pixel_t bg = active ? C_ACCENT : RGB565(24, 35, 49);
+  pixel_t ink = active ? C_BG : C_TEXT;
+  l_fill(x, y, L_MENU_W, L_MENU_H, C_BG);
+  l_menu_card(x + 4, y + 3, L_MENU_W - 8, L_MENU_H - 6, active ? bg : RGB565(108, 124, 140));
+  if (active) {
+    for (int r = 0; r < 9; r++) l_fill(x + L_MENU_W - 13 - 9 + r, y + 10 + r, 9 - r, 1, ink);
+  } else {
+    l_menu_card(x + 5, y + 4, L_MENU_W - 10, L_MENU_H - 8, bg);
+  }
+  for (int r = 0; r < 16; r++) {
+    pixel_t *p = spi_buffer + r * 64;
+    unsigned bits = l_menu_icons[i][r];
+    for (int c = 0; c < 32; c += 2, bits >>= 1)
+      p[c] = p[c + 1] = p[c + 32] = p[c + 33] = (bits & 1) ? ink : bg;
+  }
+  lcd_bulk(cx - 16, y + 4, 32, 32);
+  l_text(cx, y + 48 - l_font_h(1) / 2, 1, 1, ink, bg, l_menu_label(i));
+}
+
+static void l_menu_clock(bool force) {
+  static uint16_t shown;
+  uint16_t hm = 0xffff;
+#ifdef __USE_RTC__
+  if ((RTC->ISR & (RTC_ISR_INITS | RTC_ISR_RSF)) == (RTC_ISR_INITS | RTC_ISR_RSF)) {
+    uint32_t tr = rtc_get_tr_bcd();
+    (void)rtc_get_dr_bcd(); // release the RTC shadow-register lock
+    unsigned h = (tr >> 16) & 0x3f, m = (tr >> 8) & 0x7f;
+    if (h <= 0x23 && m <= 0x59 && (h & 15) < 10 && (m & 15) < 10) hm = (h << 8) | m;
+  }
+#endif
+  if (!force && hm == shown) return;
+  shown = hm;
+  char t[6] = "--:--";
+  if (hm != 0xffff) {
+    t[0] = '0' + (hm >> 12);
+    t[1] = '0' + ((hm >> 8) & 15);
+    t[3] = '0' + ((hm >> 4) & 15);
+    t[4] = '0' + (hm & 15);
+  }
+  l_fill(0, 0, 92, L_MENU_TOP, C_ACCENT);
+  l_text_raw(8, (L_MENU_TOP - l_font_h(2)) / 2, 0, 2, C_BG, C_ACCENT, t);
+}
+
+static void l_menu_battery(bool force) {
+  static int16_t shown = -2;
+  int p = l_battery_percent();
+  if (!force && p == shown) return;
+  shown = p;
+  l_fill(L_W - 82, 0, 82, L_MENU_TOP, C_ACCENT);
+  if (p < 0) return;
+  int x = L_W - 78;
+  pixel_t ink = C_BG;
+  l_fill(x, 6, 24, 14, ink);
+  l_fill(x + 24, 10, 3, 6, ink);
+  l_fill(x + 2, 8, 20, 10, C_ACCENT);
+  int w = (20 * p + 99) / 100;
+  if (w) l_fill(x + 2, 8, w, 10, ink);
+  char b[6];
+  plot_printf(b, sizeof b, "%d%c", p, '%');
+  l_text_raw(L_W - 8, 8, 2, 1, ink, C_ACCENT, b);
+}
+
+static void l_menu_grid(void) {
+  static uint8_t previous;
+  if (!l_live) {
+    l_fill(0, 0, L_W, L_MENU_TOP, C_ACCENT);
+    l_fill(0, L_H - L_MENU_FOOT, L_W, L_MENU_FOOT, C_ACCENT);
+    if (dtl_call[0]) l_text_raw(L_W / 2, L_H - L_MENU_FOOT + 4, 1, 2, C_BG, C_ACCENT, dtl_call);
+    l_menu_clock(true);
+    l_menu_battery(true);
+    for (int i = 0; i < LM_MAIN_N; i++) l_menu_tile(i);
+  } else if (previous != L.sel) {
+    l_menu_tile(previous);
+    l_menu_tile(L.sel);
+  }
+  previous = L.sel;
+}
+
+static int l_menu_hit(int x, int y) {
+  if ((unsigned)x >= L_W || y < L_MENU_TOP || y >= L_H - L_MENU_FOOT) return -1;
+  return 2 * ((y - L_MENU_TOP) / L_MENU_H) + x / L_MENU_W;
+}
+#endif
 
 static void l_render(void) {
   l_live = !L.dirty;                     // only a sweep or a value change: no clear, no flash
   L.dirty = L.live = false;
   switch (L.view) {
-    case LV_MENU:      l_list("DIPSTICK LITE", LM_MAIN_N, l_menu_label, l_menu_value); l_keys(NULL, "UP", "DOWN", "OPEN"); break;
-    case LV_SETTINGS:  l_list("SETTINGS", LM_SET_N, l_set_label, l_set_value); l_keys("MENU", "UP", "DOWN", "OPEN"); break;
+#ifdef DT_LITE_SMITH
+    case LV_MENU:      l_list("DIPSTICK LITE", LM_MAIN_N, l_menu_label, l_menu_value); l_keys(NULL, "UP", "DOWN", "CONFIRM"); break;
+#else
+    case LV_MENU:      l_menu_grid(); break;
+#endif
+    case LV_SETTINGS:  l_list("SETTINGS", LM_SET_N, l_set_label, l_set_value); l_keys("MENU", "UP", "DOWN", "CONFIRM"); break;
     case LV_BANDS:     l_list("BANDS", DT_BANDS_ALL, l_band_label, l_band_value);
                        if (L.sel == DT_BAND_CUSTOM && dt_custom_hi) {   // CHANGE is easy to miss: say what it does, in place of MORE ABOVE
                          int sy = L_BAR_H + L_ROWS * L_ROW_H;
                          l_fill(0, sy, L_W, L_KEYS_Y - sy, C_BG);
                          l_text(12, sy + 6, 0, 1, C_ACCENT, C_BG, "CHANGE types a new range.");
                        }
-                       l_keys("MENU", "UP", L.sel == DT_BAND_CUSTOM && dt_custom_hi ? "CHANGE" : "DOWN", "OPEN"); break;
+                       l_keys("MENU", "UP", L.sel == DT_BAND_CUSTOM && dt_custom_hi ? "CHANGE" : "DOWN", "CONFIRM"); break;
     case LV_CAL_SETUP: l_list("CALIBRATE", L_CAL_ROWS, l_cal_label, l_cal_value); l_keys("MENU", "UP", "DOWN", "START"); break;
     case LV_CHECK:     l_check_screen(); break;
     case LV_TUNE:      l_tune_screen(); break;
@@ -1366,6 +1604,7 @@ static void l_render(void) {
     case LV_ABOUT:     l_about_screen(); break;
     case LV_HF:        l_hf_screen(); break;
     case LV_KEYPAD:    l_keypad_screen(); break;
+    case LV_CALL:      l_call_screen(); break;
   }
 }
 
@@ -1393,10 +1632,11 @@ static void l_back(void) {
       l_go(LV_MENU, LM_COAX); break;
     case LV_SETTINGS: l_go(LV_MENU, LM_SET); break;
     case LV_ABOUT: l_go(LV_SETTINGS, LM_ABOUT - LM_GEN); break;
+    case LV_CALL: l_call_press(LC_BACK); break;
     case LV_CABLE: l_save_coax(); l_go(LV_MENU, LM_CABLE); break;
     case LV_BANDS: case LV_CHECK: case LV_CHART: case LV_SMITH: case LV_CAL_SETUP: case LV_CAL_DONE:
       l_go(LV_MENU, L.view == LV_CHECK ? LM_CHECK : L.view == LV_CHART ? LM_CHART : L.view == LV_SMITH ? LM_SMITH :
-                    L.view == LV_BANDS ? LM_CHECK : LM_CAL);
+                    L.view == LV_BANDS ? L.band_menu_item : LM_CAL);
       break;
     default: break;
   }
@@ -1455,6 +1695,11 @@ static void l_select(void) {
 #endif
           break;
         case LM_ABOUT: l_go(LV_ABOUT, 0); break;
+        case LM_CALL:
+          memcpy(L.call_edit, dtl_call, sizeof L.call_edit);
+          L.call_fail = false;
+          l_go(LV_CALL, 0);
+          break;
       }
       break;
     case LV_BANDS:
@@ -1471,6 +1716,7 @@ static void l_select(void) {
     case LV_CHECK: dt_mode_cycle(1); L.dirty = true; break;   // jog push: next MODE (long push or MENU: back)
     case LV_CHART: case LV_SMITH: case LV_ABOUT: l_back(); break;
     case LV_HF: l_hf_zoom(); break;
+    case LV_CALL: l_call_press(L.sel); break;
     case LV_KEYPAD: l_kp_enter(1000000); break;  // jog push: MHz
     case LV_TUNE: L.tune_step = (L.tune_step + 1) % L_TUNE_STEPS; L.live = true; break;
     case LV_CABLE: l_cable_measure(); break;
@@ -1484,8 +1730,19 @@ static void l_select(void) {
 }
 
 static void l_move(int dir) {
+  if (L.view == LV_CALL) {
+    L.sel = (L.sel + LC_COUNT + dir) % LC_COUNT;
+    L.dirty = true;
+    return;
+  }
   int n = l_list_len();
-  if (n) { L.sel = (L.sel + n + dir) % n; L.dfu_armed = 0; L.dirty = true; return; }
+  if (n) {
+    L.sel = (L.sel + n + dir) % n;
+#ifndef DT_LITE_SMITH
+    if (L.view == LV_MENU) { L.live = true; return; }   // repaint only the old and new tiles
+#endif
+    L.dfu_armed = 0; L.dirty = true; return;
+  }
   switch (L.view) {
     case LV_CHECK: {  // Match the H4: jog adjusts TARGET, touch keys select bands.
       if (dt_band < 0 || frequency1 <= frequency0) break;
@@ -1606,6 +1863,24 @@ static void l_key(int k) {
 }
 
 static void l_touch(int x, int y) {
+  if (L.view == LV_CALL) {
+    if ((unsigned)x >= L_W || (unsigned)y >= L_H) return;
+    if (y >= L_KEYS_Y) {
+      int k = x * 4 / L_W;
+      if (k) l_call_press(LC_CLEAR + k - 1);
+    } else if (y >= L_CALL_Y && y < L_CALL_Y + 5 * L_CALL_H) {
+      int k = (y - L_CALL_Y) / L_CALL_H * L_CALL_COLS + x / L_CALL_W;
+      if (k <= LC_DEL) { L.sel = k; l_call_press(k); }
+    }
+    return;
+  }
+#ifndef DT_LITE_SMITH
+  if (L.view == LV_MENU) {
+    int i = l_menu_hit(x, y);
+    if (i >= 0) { L.sel = i; l_select(); }
+    return;
+  }
+#endif
   if (y >= L_KEYS_Y) { l_key((x * 4 / L_W + 1) & 3); return; }   // screen position to key (see l_keys5)
   int n = l_list_len();
   if (n && y >= L_BAR_H) {
@@ -1727,6 +2002,9 @@ bool dt_ui_draw(uint16_t redraw) {
     }
   }
   if (L.dirty || L.live) l_render();
+#ifndef DT_LITE_SMITH
+  else if (L.view == LV_MENU) { l_menu_clock(false); l_menu_battery(false); }
+#endif
   return true;
 }
 

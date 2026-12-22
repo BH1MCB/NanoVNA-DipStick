@@ -21,6 +21,7 @@
 #include "ch.h"
 #include "hal.h"
 #include "nanovna.h"
+#include <stddef.h>
 #include <string.h>
 
 _Static_assert(sizeof(properties_t) <= SAVE_PROP_CONFIG_SIZE, "calibration must fit its flash slot");
@@ -53,23 +54,58 @@ static uint32_t checksum(const void *start, size_t len) {
   return value;
 }
 
+#ifdef __DT_LITE__
+// Append to the same write that erases the configuration page. The legacy
+// config prefix, including its checksum, stays byte-for-byte compatible.
+#define DTL_CALL_MAGIC 0x314C4143u
+static struct {
+  config_t base;
+  struct {
+    uint32_t magic;
+    char text[16];
+    uint32_t check;
+  } call;
+} dtl_save;
+_Static_assert(offsetof(__typeof__(dtl_save), call) == sizeof(config_t), "legacy config prefix");
+_Static_assert(sizeof dtl_save <= SAVE_CONFIG_SIZE, "call must fit the config page");
+char dtl_call[DTL_CALL_MAX + 1];
+#endif
+
 int config_save(void) {
   // Apply magic word and calculate checksum
   config.magic = CONFIG_MAGIC;
   config.checksum = checksum(&config, sizeof config - sizeof config.checksum);
 
-  // write to flash
+#ifdef __DT_LITE__
+  memcpy(&dtl_save.base, &config, sizeof config);
+  dtl_save.call.magic = DTL_CALL_MAGIC;
+  memset(dtl_save.call.text, 0, sizeof dtl_save.call.text);
+  memcpy(dtl_save.call.text, dtl_call, sizeof dtl_call);
+  dtl_save.call.check = checksum(&dtl_save.call, sizeof dtl_save.call - sizeof dtl_save.call.check);
+  flash_program_half_word_buffer((uint16_t*)SAVE_CONFIG_ADDR, (uint16_t*)&dtl_save, sizeof dtl_save);
+  return memcmp((const void*)SAVE_CONFIG_ADDR, &dtl_save, sizeof dtl_save) ? -1 : 0;
+#else
   flash_program_half_word_buffer((uint16_t*)SAVE_CONFIG_ADDR, (uint16_t*)&config, sizeof(config_t));
   return 0;
+#endif
 }
 
 int config_recall(void) {
   const config_t *src = (const config_t*)SAVE_CONFIG_ADDR;
+#ifdef __DT_LITE__
+  memset(dtl_call, 0, sizeof dtl_call);
+#endif
 
   if (src->magic != CONFIG_MAGIC || checksum(src, sizeof *src - sizeof src->checksum) != src->checksum)
     return -1;
   // duplicated saved data onto sram to be able to modify marker/trace
   memcpy(&config, src, sizeof(config_t));
+#ifdef __DT_LITE__
+  const __typeof__(dtl_save) *saved = (const void*)src;
+  if (saved->call.magic == DTL_CALL_MAGIC && !saved->call.text[DTL_CALL_MAX] &&
+      checksum(&saved->call, sizeof saved->call - sizeof saved->call.check) == saved->call.check)
+    memcpy(dtl_call, saved->call.text, sizeof dtl_call);
+#endif
   return 0;
 }
 
